@@ -3,6 +3,7 @@
 // 'seed' sehingga reset seed existing membersihkannya; data GFW tidak disentuh.
 import { randomUUID } from 'node:crypto';
 import type { InjectAlertInput, SpawnVesselInput, StepVesselInput } from '@siren/shared';
+import { compassBearing } from '../lib/compass';
 import { prisma } from '../lib/prisma';
 import { buildSeedEvidence, KNOT_TO_DEG_PER_HOUR, SEA_POINTS } from './demo-seed.service';
 import { routeAlert } from './jurisdiction.service';
@@ -133,13 +134,13 @@ export async function stepTestVessel(vesselId: string, input: StepVesselInput): 
     // Teleport step — posisi eksplisit
     lat = input.lat;
     lng = input.lng;
-    cog = Math.round((Math.atan2(lat - last.lat, lng - last.lng) * 180) / Math.PI + 360) % 360;
+    cog = compassBearing(lng - last.lng, lat - last.lat);
   } else {
     const headingDeg = input.headingDeg ?? last.cog ?? Math.random() * 360;
     const headingRad = (headingDeg * Math.PI) / 180;
     const dist = input.sogKnots * (input.stepMinutes / 60) * KNOT_TO_DEG_PER_HOUR;
-    lng = last.lng + Math.cos(headingRad) * dist;
-    lat = last.lat + Math.sin(headingRad) * dist;
+    lng = last.lng + Math.sin(headingRad) * dist;
+    lat = last.lat + Math.cos(headingRad) * dist;
     cog = Math.round(headingDeg) % 360;
   }
 
