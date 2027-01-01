@@ -3,7 +3,7 @@ import { SESSION_COOKIES } from '@/lib/auth-cookies';
 
 // Guard optimistik: cek keberadaan cookie session Better Auth.
 // Validasi session sesungguhnya terjadi di API VPS (requireAuth) —
-// proxy hanya mencegah flash halaman dashboard tanpa login (plan 02 P2.1.2).
+// proxy hanya mencegah flash halaman dashboard tanpa login.
 export function proxy(request: NextRequest) {
   const hasSession = SESSION_COOKIES.some((name) => request.cookies.has(name));
   const { pathname } = request.nextUrl;

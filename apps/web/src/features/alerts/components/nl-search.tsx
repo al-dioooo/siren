@@ -1,105 +1,107 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
-import { Loader2, Search } from "lucide-react"
+import { Search } from "lucide-react"
 import type { SearchFilter } from "@siren/shared/constants"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogDescription, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "@/components/ui/dialog"
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
+import { Kbd } from "@/components/ui/kbd"
 
-const EXAMPLES = ['alert kritis minggu ini', 'ais gap di WPP-711', 'kapal asing bulan lalu']
+const EXAMPLES = ["alert kritis minggu ini", "ais gap di WPP-711", "kapal asing bulan lalu"]
+const QUEUE_PATH = "/dashboard/alerts"
 
 /**
- * NL Search (Feature 9, plan 06 P3.1.3): kalimat → POST /search/parse →
- * filter diterapkan ke URL feed. Chip filter aktif dirender FeedFilters.
+ * Pencarian bahasa sehari-hari: kalimat diterjemahkan API menjadi filter URL.
+ * Dari Command, rentang 24 jam dan 7 hari dipetakan ke sumbu waktu; yang lebih
+ * lama dibuka di antrean Alerts.
  */
 export function NlSearch() {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState("")
-  const [loading, setLoading] = useState(false)
+  const [state, setState] = useState<"idle" | "loading" | "failed">("idle")
+  const input = useRef<HTMLInputElement>(null)
   const router = useRouter()
   const pathname = usePathname()
 
-  async function run(text: string) {
-    const trimmed = text.trim()
-    if (!trimmed || loading) return
-    setLoading(true)
-    try {
-      const res = await fetch("/api/v1/search/parse", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: trimmed }),
-      })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const { filter } = (await res.json()) as { filter: SearchFilter }
-      const params = new URLSearchParams(window.location.search)
-      for (const [key, value] of Object.entries(filter)) {
-        if (value) params.set(key, String(value))
-        else params.delete(key)
-      }
-      const target = pathname.startsWith("/dashboard") ? pathname : "/dashboard"
-      router.push(`${target}?${params.toString()}`)
-      setOpen(false)
-      setQuery("")
-    } catch {
-      // Endpoint sudah null-safe; sampai sini = jaringan — biarkan user coba lagi
-    } finally {
-      setLoading(false)
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "/" || (event.target as HTMLElement).closest("input, textarea, [contenteditable]")) return
+      event.preventDefault()
+      setOpen(true)
     }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [])
+
+  async function run(text: string) {
+    const sentence = text.trim()
+    if (!sentence || state === "loading") return
+    setQuery(sentence)
+    setState("loading")
+    const filter = await fetch("/api/v1/search/parse", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: sentence }),
+    })
+      .then(async (res) => (res.ok ? ((await res.json()) as { filter: SearchFilter }).filter : null))
+      .catch(() => null)
+    if (!filter) {
+      setState("failed")
+      return
+    }
+
+    const onCommand = pathname === "/dashboard" && filter.since !== "30d"
+    const current = new URLSearchParams(window.location.search)
+    // Di Command, lapisan dan rentang yang sedang dipakai tetap; filter lama diganti seluruhnya.
+    const params = onCommand ? current : new URLSearchParams(current.has("scope") ? { scope: current.get("scope")! } : undefined)
+    for (const [key, value] of Object.entries(filter)) {
+      const name = onCommand && key === "since" ? "range" : key
+      if (value) params.set(name, value)
+      else if (name !== "range") params.delete(name)
+    }
+    router.push(`${onCommand ? pathname : QUEUE_PATH}?${params}`)
+    setOpen(false)
+    setQuery("")
+    setState("idle")
   }
 
   return (
     <>
-      <button
-        onClick={() => setOpen(true)}
-        className="border-fog bg-trench text-mist-t hover:text-foam hidden h-8 min-w-72 items-center gap-2 rounded-sm border px-3 text-sm transition-colors md:flex"
-      >
-        <Search className="size-4" />
-        <span className="text-fathom">Cari alert, MMSI, zona...</span>
-      </button>
-
+      <Button variant="outline" aria-keyshortcuts="/" onClick={() => setOpen(true)} className="text-muted-foreground max-xl:size-9 max-xl:px-0 xl:w-60 xl:justify-start sm:max-xl:size-8">
+        <Search aria-hidden="true" />
+        <span className="max-xl:sr-only">Cari alert, MMSI, zona</span>
+        <Kbd className="ml-auto max-xl:hidden">/</Kbd>
+      </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="bg-trench border-fog sm:max-w-lg">
+        <DialogPopup initialFocus={input}>
           <DialogHeader>
-            <DialogTitle className="font-display">Pencarian</DialogTitle>
-            <DialogDescription className="text-mist-t">
-              Tulis bahasa sehari-hari — SIREN menerjemahkannya jadi filter.
-            </DialogDescription>
+            <DialogTitle>Cari alert</DialogTitle>
+            <DialogDescription>Tulis seperti biasa bicara. SIREN mengubahnya menjadi filter.</DialogDescription>
           </DialogHeader>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              void run(query)
-            }}
-            className="space-y-3"
-          >
-            <div className="relative">
-              <Input
-                autoFocus
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder='mis. "alert kritis minggu ini"'
-                className="bg-hull border-mist pr-9"
-                disabled={loading}
-              />
-              {loading && (
-                <Loader2 className="text-signal-bright absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin" />
-              )}
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {EXAMPLES.map((ex) => (
-                <button
-                  key={ex}
-                  type="button"
-                  onClick={() => void run(ex)}
-                  className="border-fog text-fathom hover:text-foam rounded-sm border px-2 py-1 text-[0.6875rem] transition-colors"
-                >
-                  {ex}
-                </button>
+          <DialogPanel>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault()
+                void run(query)
+              }}
+              className="flex gap-2"
+            >
+              <InputGroup>
+                <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
+                <InputGroupInput ref={input} type="search" aria-label="Kalimat pencarian" placeholder="alert kritis minggu ini" value={query} onChange={(event) => setQuery(event.target.value)} />
+              </InputGroup>
+              <Button type="submit" loading={state === "loading"} disabled={!query.trim()}><Search aria-hidden="true" />Cari</Button>
+            </form>
+            {state === "failed" && <p role="alert" className="mt-2 text-destructive-foreground">Pencarian belum berhasil. Periksa koneksi, lalu coba lagi.</p>}
+            <div className="mt-4 flex flex-wrap gap-2">
+              {EXAMPLES.map((example) => (
+                <Button key={example} variant="secondary" size="sm" disabled={state === "loading"} onClick={() => void run(example)}><Search aria-hidden="true" />{example}</Button>
               ))}
             </div>
-          </form>
-        </DialogContent>
+          </DialogPanel>
+        </DialogPopup>
       </Dialog>
     </>
   )

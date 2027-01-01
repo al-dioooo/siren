@@ -1,17 +1,18 @@
 import { Suspense } from "react"
 import { notFound } from "next/navigation"
-import { SectionPanel } from "@/components/shared"
-import { apiFetch } from "@/server/api"
+import { Download } from "lucide-react"
+import { AgencyTag, Page, Panel, StatusBadge } from "@/components/shared"
+import { Button } from "@/components/ui/button"
 import type { CaseDetail } from "@/features/cases/case-types"
 import { CaseControls } from "@/features/cases/components/case-controls"
-import { CaseHeader } from "@/features/cases/components/case-header"
+import { CaseAlertPanel, CaseAttachmentsPanel, CaseVesselPanel } from "@/features/cases/components/case-panels"
 import { CaseSkeleton } from "@/features/cases/components/case-skeleton"
 import { CaseTimeline } from "@/features/cases/components/case-timeline"
-import {
-  CaseAttachmentsCard,
-  CaseVesselCard,
-  LinkedAlertCard,
-} from "@/features/cases/components/case-sidebar"
+import { CaseWorkflow } from "@/features/cases/components/case-workflow"
+import { NoteComposer } from "@/features/cases/components/note-composer"
+import { vesselLabel } from "@/lib/format"
+import { relativeTime } from "@/lib/relative-time"
+import { apiFetch } from "@/server/api"
 
 export default function CaseDetailPage({ params }: { params: Promise<{ id: string }> }) {
   return (
@@ -23,37 +24,59 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
 
 async function CaseDetailContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const res = await apiFetch(`/api/v1/cases/${encodeURIComponent(id)}`)
+  const path = `/api/v1/cases/${encodeURIComponent(id)}`
+  const res = await apiFetch(path)
   if (res.status === 404) notFound()
   if (!res.ok) throw new Error(`Case detail gagal dimuat: HTTP ${res.status}`)
   const kasus = (await res.json()) as CaseDetail
 
   return (
-    <div className="space-y-4">
-      <CaseHeader kasus={kasus} />
+    <Page
+      back={{ href: "/dashboard/cases", label: "Cases" }}
+      title={
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <span className="tabular-nums">{kasus.caseCode}, {vesselLabel(kasus.vessel)}</span>
+          <StatusBadge status={kasus.status} />
+        </span>
+      }
+      description={
+        <>
+          Ditugaskan ke <AgencyTag code={kasus.agency.code} />. Dibuka {relativeTime(kasus.createdAt)} oleh {kasus.openedBy.name}.
+        </>
+      }
+      actions={
+        <Button variant="outline" render={<a href={`${path}/evidence.pdf`} />}>
+          <Download aria-hidden="true" />
+          Unduh Evidence PDF
+        </Button>
+      }
+    >
+      <div className="space-y-4">
+        <Panel title="Alur penanganan">
+          <div className="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+            <CaseWorkflow kasus={kasus} />
+            <CaseControls caseId={kasus.id} status={kasus.status} agencyCode={kasus.agency.code} allowedTransitions={kasus.allowedTransitions} />
+          </div>
+        </Panel>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="min-w-0 space-y-4">
-          <SectionPanel title="Tindakan">
-            <CaseControls
-              caseId={kasus.id}
-              agencyCode={kasus.agency.code}
-              allowedTransitions={kasus.allowedTransitions}
-              pdfReady
-            />
-          </SectionPanel>
-
-          <SectionPanel title="Timeline">
-            <CaseTimeline updates={kasus.updates} attachments={kasus.attachments} />
-          </SectionPanel>
-        </div>
-
-        <div className="space-y-4">
-          <LinkedAlertCard alert={kasus.alert} />
-          <CaseVesselCard vessel={kasus.vessel} />
-          <CaseAttachmentsCard attachments={kasus.attachments} />
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+          <div className="space-y-4">
+            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+              <Panel title="Timeline">
+                <CaseTimeline kasus={kasus} />
+              </Panel>
+              <Panel title="Tambah catatan" className="lg:sticky lg:top-18">
+                <NoteComposer caseId={kasus.id} />
+              </Panel>
+            </div>
+            <CaseAlertPanel alert={kasus.alert} />
+          </div>
+          <div className="grid items-start gap-4 md:max-xl:grid-cols-2">
+            <CaseAttachmentsPanel caseId={kasus.id} attachments={kasus.attachments} />
+            <CaseVesselPanel vessel={kasus.vessel} />
+          </div>
         </div>
       </div>
-    </div>
+    </Page>
   )
 }

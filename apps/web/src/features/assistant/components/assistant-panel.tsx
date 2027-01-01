@@ -1,216 +1,255 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
-import { DefaultChatTransport } from "ai"
+import { useEffect, useRef, useState } from "react"
+import { DefaultChatTransport, type UIMessage } from "ai"
 import { useChat } from "@ai-sdk/react"
-import { ExternalLink, RotateCcw, Send, Sparkles } from "lucide-react"
+import { ArrowDown, ArrowUp, ChevronDown, ExternalLink, RefreshCw, Square } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
-import { Input } from "@/components/ui/input"
-import { ScrollArea } from "@/components/ui/scroll-area"
-import { cn } from "@/lib/utils"
+import { InputGroup, InputGroupAddon, InputGroupTextarea } from "@/components/ui/input-group"
+import { Sheet, SheetDescription, SheetHeader, SheetPopup, SheetTitle } from "@/components/ui/sheet"
+import { Skeleton } from "@/components/ui/skeleton"
+import { ASSISTANT_OPEN_EVENT } from "@/lib/realtime-events"
+import { AnswerText } from "./answer-text"
 
-type Citation = {
+interface Citation {
   lawRef: string
   title: string
   body: string
   sourceUrl: string
-  similarity: number
 }
+
+type AssistantMessage = UIMessage<unknown, { citations: Citation[] }>
 
 const SUGGESTED_QUESTIONS = [
   "Apa hukuman illegal fishing kapal asing di ZEE?",
   "Apa sanksi mematikan AIS di perairan Indonesia?",
   "Apa beda kewenangan BAKAMLA dan PSDKP?",
 ]
+const MAX_CITATIONS = 3
+/** Jarak dari dasar yang masih dianggap "mengikuti" jawaban. */
+const FOLLOW_PX = 64
+
+const transport = new DefaultChatTransport<AssistantMessage>({ api: "/api/v1/chat" })
 
 /**
- * Asisten Hukum SIREN — slide-over global (plan 06 Module 2.2).
- * Buka via tombol ✦ top bar atau ⌘K. Bukan halaman — riwayat sesi bertahan
- * selama komponen hidup di layout.
+ * Asisten hukum di panel samping, dibuka lewat bar atas atau Cmd/Ctrl+K.
+ * Percakapan bertahan selama layout dashboard hidup.
  */
 export function AssistantPanel() {
   const [open, setOpen] = useState(false)
   const [input, setInput] = useState("")
-  const scrollRef = useRef<HTMLDivElement>(null)
-
-  const { messages, sendMessage, status, error, clearError } = useChat({
-    transport: new DefaultChatTransport({ api: "/api/v1/chat" }),
-  })
+  const composer = useRef<HTMLTextAreaElement>(null)
+  const { messages, sendMessage, regenerate, stop, status, error } = useChat<AssistantMessage>({ transport })
   const busy = status === "submitted" || status === "streaming"
 
-  // ⌘K / Ctrl+K toggle dari halaman manapun
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault()
-        setOpen((v) => !v)
-      }
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return
+      event.preventDefault()
+      setOpen((current) => !current)
     }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [])
-
-  // Tombol ✦ di shell men-dispatch event ini (shell = Server Component)
-  useEffect(() => {
     const onOpen = () => setOpen(true)
-    window.addEventListener("siren:assistant-open", onOpen)
-    return () => window.removeEventListener("siren:assistant-open", onOpen)
+    window.addEventListener("keydown", onKey)
+    window.addEventListener(ASSISTANT_OPEN_EVENT, onOpen)
+    return () => {
+      window.removeEventListener("keydown", onKey)
+      window.removeEventListener(ASSISTANT_OPEN_EVENT, onOpen)
+    }
   }, [])
 
-  useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight })
-  }, [messages])
-
-  const submit = useCallback(
-    (text: string) => {
-      const trimmed = text.trim()
-      if (!trimmed || busy) return
-      clearError()
-      void sendMessage({ text: trimmed })
-      setInput("")
-    },
-    [busy, clearError, sendMessage],
-  )
+  const ask = (text: string) => {
+    const question = text.trim()
+    if (!question || busy) return
+    void sendMessage({ text: question })
+    setInput("")
+    composer.current?.focus()
+  }
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetContent side="right" className="bg-trench border-fog flex w-full flex-col gap-0 sm:max-w-md">
-        <SheetHeader className="border-fog border-b">
-          <SheetTitle className="font-display flex items-center gap-2">
-            <Sparkles className="text-signal-bright size-4" />
-            Asisten Hukum SIREN
-          </SheetTitle>
-          <SheetDescription className="text-mist-t">
-            Tanya regulasi perikanan & hukum laut — jawaban dengan rujukan pasal.
-          </SheetDescription>
+      <SheetPopup initialFocus={composer} className="w-full max-w-xl">
+        <SheetHeader className="border-b pr-14">
+          <SheetTitle>Asisten hukum</SheetTitle>
+          <SheetDescription>Jawaban tentang hukum perikanan dan kelautan, dengan kutipan pasalnya.</SheetDescription>
         </SheetHeader>
 
-        <ScrollArea className="min-h-0 flex-1">
-          <div ref={scrollRef} className="space-y-4 p-4">
-            {messages.length === 0 && (
-              <div className="space-y-3 pt-6">
-                <p className="text-mist-t text-sm">Mulai dengan salah satu pertanyaan ini:</p>
-                <div className="flex flex-col gap-2">
-                  {SUGGESTED_QUESTIONS.map((q) => (
+        <Conversation followKey={messages.findLast((m) => m.role === "user")?.id}>
+          {messages.length === 0 && (
+            <div>
+              <h3 className="mb-1 font-semibold text-base">Mulai dari pertanyaan ini</h3>
+              <ul className="divide-y">
+                {SUGGESTED_QUESTIONS.map((question) => (
+                  <li key={question}>
                     <button
-                      key={q}
-                      onClick={() => submit(q)}
-                      className="border-fog bg-hull hover:border-signal/50 hover:text-foam text-mist-t rounded-sm border px-3 py-2 text-left text-xs transition-colors"
+                      type="button"
+                      onClick={() => ask(question)}
+                      className="-mx-3 flex w-[calc(100%+1.5rem)] cursor-pointer items-center gap-3 rounded-lg px-3 py-3 text-left text-base outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                     >
-                      {q}
+                      <ArrowUp className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      {question}
                     </button>
-                  ))}
-                </div>
-              </div>
-            )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
-            {messages.map((message) => {
-              const text = message.parts
-                .filter((p) => p.type === "text")
-                .map((p) => (p as { text: string }).text)
-                .join("")
-              const citations = message.parts.find((p) => p.type === "data-citations") as
-                | { data: Citation[] }
-                | undefined
+          {messages.map((message, i) => (
+            <Message key={message.id} message={message} writing={busy && i === messages.length - 1} />
+          ))}
+          {status === "submitted" && <Pending />}
 
-              return (
-                <div key={message.id} className="space-y-2">
-                  <div
-                    className={cn(
-                      "rounded-sm px-3 py-2 text-sm whitespace-pre-wrap",
-                      message.role === "user"
-                        ? "bg-signal/15 text-foam ml-8"
-                        : "bg-hull border-fog text-foam mr-2 border",
-                    )}
-                  >
-                    {text || (busy ? "…" : "")}
-                  </div>
-                  {citations && citations.data.length > 0 && message.role === "assistant" && (
-                    <div className="mr-2 space-y-1.5">
-                      {citations.data.slice(0, 3).map((ct) => (
-                        <CitationCard key={ct.lawRef} citation={ct} />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-
-            {busy && (
-              <div className="text-fathom font-data flex items-center gap-2 text-xs">
-                <span className="bg-signal live-pulse size-1.5 rounded-full" />
-                Asisten sedang menyusun jawaban...
-              </div>
-            )}
-
-            {error && (
-              <div className="border-sev-high/40 bg-sev-high/10 space-y-2 rounded-sm border p-3">
-                <p className="text-sev-high text-xs">
-                  Asisten sibuk atau kuota sementara habis. Coba lagi sebentar lagi.
-                </p>
-                <Button variant="outline" size="sm" onClick={() => clearError()}>
-                  <RotateCcw className="size-3.5" />
-                  Coba lagi
-                </Button>
-              </div>
-            )}
-          </div>
-        </ScrollArea>
+          {error && (
+            <div role="alert" className="space-y-3">
+              <p className="text-base text-destructive-foreground">Jawaban tidak dapat dimuat. Asisten sedang sibuk atau kuotanya habis untuk sementara.</p>
+              <Button variant="outline" onClick={() => void regenerate()}>
+                <RefreshCw aria-hidden="true" />
+                Coba lagi
+              </Button>
+            </div>
+          )}
+        </Conversation>
 
         <form
-          className="border-fog flex shrink-0 items-center gap-2 border-t p-3"
-          onSubmit={(e) => {
-            e.preventDefault()
-            submit(input)
+          className="shrink-0 px-6 pt-3 pb-5"
+          onSubmit={(event) => {
+            event.preventDefault()
+            ask(input)
           }}
         >
-          <Input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Tanya soal regulasi maritim..."
-            className="bg-hull border-mist"
-            disabled={busy}
-          />
-          <Button type="submit" size="icon-sm" disabled={busy || !input.trim()} aria-label="Kirim">
-            <Send className="size-4" />
-          </Button>
+          <InputGroup>
+            <InputGroupTextarea
+              ref={composer}
+              rows={2}
+              aria-label="Pertanyaan untuk asisten"
+              placeholder="Tulis pertanyaan hukum"
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return
+                event.preventDefault()
+                ask(input)
+              }}
+            />
+            <InputGroupAddon align="block-end">
+              <span className="mr-auto text-muted-foreground text-xs">Periksa pasal di sumber resmi sebelum dipakai sebagai bukti.</span>
+              {busy ? (
+                <Button size="icon-sm" variant="secondary" aria-label="Hentikan jawaban" onClick={() => void stop()}>
+                  <Square aria-hidden="true" />
+                </Button>
+              ) : (
+                <Button type="submit" size="icon-sm" aria-label="Kirim pertanyaan" disabled={!input.trim()}>
+                  <ArrowUp aria-hidden="true" />
+                </Button>
+              )}
+            </InputGroupAddon>
+          </InputGroup>
         </form>
-      </SheetContent>
+      </SheetPopup>
     </Sheet>
   )
 }
 
-function CitationCard({ citation }: { citation: Citation }) {
-  const [expanded, setExpanded] = useState(false)
+/**
+ * Area gulir yang mengikuti jawaban selama pengguna berada di dasar. Begitu
+ * digulir ke atas, posisinya dibiarkan sampai pertanyaan berikutnya.
+ */
+function Conversation({ followKey, children }: { followKey: string | undefined; children: React.ReactNode }) {
+  const scroller = useRef<HTMLDivElement>(null)
+  const following = useRef(true)
+  const [away, setAway] = useState(false)
+
+  const toLatest = () => {
+    const element = scroller.current!
+    element.scrollTop = element.scrollHeight
+  }
+
+  useEffect(() => {
+    following.current = true
+  }, [followKey])
+  // Tanpa dependensi: pesan gagal dan tombolnya juga menambah tinggi, bukan hanya jawaban.
+  useEffect(() => {
+    if (following.current) toLatest()
+  })
+
   return (
-    <div className="border-fog bg-abyss/60 rounded-sm border">
-      <button
-        onClick={() => setExpanded((v) => !v)}
-        className="flex w-full items-center justify-between px-3 py-2 text-left"
+    <div className="relative min-h-0 flex-1">
+      <div
+        ref={scroller}
+        tabIndex={0}
+        role="log"
+        aria-label="Percakapan"
+        onScroll={(event) => {
+          const { scrollHeight, scrollTop, clientHeight } = event.currentTarget
+          following.current = scrollHeight - scrollTop - clientHeight < FOLLOW_PX
+          setAway(!following.current)
+        }}
+        className="h-full space-y-6 overflow-y-auto overscroll-contain px-6 py-5 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
-        <span className="font-data text-territory text-xs">{citation.lawRef}</span>
-        <span className="text-fathom text-[0.625rem]">{expanded ? "tutup" : "lihat pasal"}</span>
-      </button>
-      {expanded && (
-        <div className="border-fog space-y-2 border-t px-3 py-2">
-          <p className="text-mist-t text-xs leading-relaxed">{citation.body}</p>
-          <a
-            href={citation.sourceUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="text-signal-bright inline-flex items-center gap-1 text-[0.6875rem]"
-          >
-            Sumber resmi <ExternalLink className="size-3" />
+        {children}
+      </div>
+      {away && (
+        <Button size="sm" variant="secondary" onClick={toLatest} className="absolute bottom-2 left-1/2 -translate-x-1/2">
+          <ArrowDown aria-hidden="true" />
+          Ke bagian terbaru
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function Message({ message, writing }: { message: AssistantMessage; writing: boolean }) {
+  const text = message.parts.map((part) => (part.type === "text" ? part.text : "")).join("")
+  if (message.role === "user") {
+    return <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl bg-secondary px-4 py-2.5 text-base">{text}</p>
+  }
+
+  const citations = message.parts.find((part) => part.type === "data-citations")?.data ?? []
+  if (!text && writing) return <Pending />
+  return (
+    <div className="space-y-4">
+      <AnswerText text={text} />
+      {/* Kutipan tiba sebelum teks; ditahan supaya tidak terdorong turun selama jawaban ditulis. */}
+      {!writing && citations.length > 0 && (
+        <section aria-label="Dasar hukum" className="animate-rise">
+          <h3 className="mb-2 font-semibold">Dasar hukum</h3>
+          <ul className="divide-y rounded-lg border">
+            {citations.slice(0, MAX_CITATIONS).map((citation) => <CitationItem key={citation.lawRef} citation={citation} />)}
+          </ul>
+        </section>
+      )}
+    </div>
+  )
+}
+
+function CitationItem({ citation }: { citation: Citation }) {
+  return (
+    <li>
+      <details className="group">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-3.5 py-2 font-semibold outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
+          {citation.lawRef}
+          <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
+        </summary>
+        <div className="space-y-3 px-3.5 pt-1 pb-4">
+          {citation.title !== citation.lawRef && <p className="text-muted-foreground">{citation.title}</p>}
+          <blockquote className="max-w-[65ch] whitespace-pre-line text-[0.9375rem] leading-relaxed">{citation.body}</blockquote>
+          <a href={citation.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-sm font-semibold underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            Buka sumber
+            <ExternalLink className="size-3.5" aria-hidden="true" />
           </a>
         </div>
-      )}
+      </details>
+    </li>
+  )
+}
+
+function Pending() {
+  return (
+    <div role="status" className="space-y-2.5">
+      <span className="sr-only">Mencari pasal yang relevan</span>
+      <Skeleton className="h-4 w-11/12" />
+      <Skeleton className="h-4 w-full" />
+      <Skeleton className="h-4 w-3/5" />
     </div>
   )
 }

@@ -1,61 +1,137 @@
-import { DataRow, SectionPanel } from "@/components/shared"
+import { Facts, Panel } from "@/components/shared"
+import { formatPosition } from "@/lib/format"
 import { formatDateTime } from "@/lib/relative-time"
 import type { AlertDetail } from "../alert-types"
 
 const EVIDENCE_LABELS: Record<string, string> = {
-  gapHours: "Durasi Gap (jam)",
+  gapHours: "Durasi gap (jam)",
+  thresholdHours: "Ambang gap (jam)",
+  lastSeenAt: "Terakhir terlihat",
+  lastSeenZone: "Zona terakhir terlihat",
+  reappearedAt: "Muncul kembali",
+  resumeAt: "Muncul kembali",
+  resumePosition: "Posisi muncul kembali",
   wppZone: "Zona WPP",
-  licensedWpp: "WPP Berizin",
-  mpaName: "Kawasan Konservasi",
+  zone: "Zona terdeteksi",
+  zoneName: "Nama zona",
+  licensedWpp: "WPP berizin",
+  foreign: "Kapal asing",
+  insideEez: "Di dalam ZEE",
+  distanceToBoundaryNm: "Jarak ke batas (mil laut)",
+  position: "Posisi terdeteksi",
+  observedAt: "Waktu terdeteksi",
+  mpaName: "Kawasan konservasi",
+  startAt: "Mulai",
+  endAt: "Selesai",
   durationMinutes: "Durasi (menit)",
   durationHours: "Durasi (jam)",
   distanceMeters: "Jarak (meter)",
-  otherVesselMmsi: "MMSI Kapal Lawan",
-  avgSog: "Kecepatan Rata-rata (kn)",
-  vesselType: "Tipe Kapal",
+  distanceM: "Jarak (meter)",
+  otherVesselMmsi: "MMSI kapal lawan",
+  partnerMmsi: "MMSI kapal lawan",
+  partnerVessels: "Kapal terlibat",
+  midpoint: "Titik pertemuan",
+  avgSog: "Kecepatan rata-rata (kn)",
+  avgSogKnots: "Kecepatan rata-rata (kn)",
+  observedSogKnots: "Kecepatan teramati (kn)",
+  vesselType: "Tipe kapal",
+  declaredType: "Tipe terdaftar",
+  pattern: "Pola gerak",
+  observedPattern: "Pola gerak",
+  samplesInFishingBand: "Sampel di kecepatan tangkap",
+  sharpTurns: "Belokan tajam",
   flag: "Bendera",
-  lastSeenAt: "Terakhir Terlihat",
-  reappearedAt: "Muncul Kembali",
+  vesselFlag: "Bendera",
+  mmsi: "MMSI",
+  source: "Sumber data",
+  gfwPayload: "Data Global Fishing Watch",
+  note: "Catatan",
+  routing: "Agency tujuan awal",
+  thresholds: "Ambang deteksi",
+  maxSogKnots: "Kecepatan maks. (kn)",
+  minMinutes: "Durasi min. (menit)",
+  maxDistanceM: "Jarak maks. (meter)",
+  minHours: "Durasi min. (jam)",
+  sogMin: "Kecepatan min. (kn)",
+  sogMax: "Kecepatan maks. (kn)",
+  minTurns: "Belokan min.",
+  turnDeltaDeg: "Sudut belokan min. (°)",
+}
+
+const VALUE_LABELS: Record<string, string> = {
+  "fishing-like": "Menyerupai penangkapan ikan",
+  position_proximity: "Kedekatan posisi AIS",
+  gfw_event: "Global Fishing Watch",
+}
+
+const number = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 })
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T/
+/** ID basis data (ruleId, vesselId, id) tidak berarti apa pun bagi operator. */
+const INTERNAL_KEY = /^id$|Id$/
+
+interface Line {
+  label: string
+  text: string
 }
 
 function humanizeKey(key: string): string {
-  return (
-    EVIDENCE_LABELS[key] ??
-    key
-      .replace(/_/g, " ")
-      .replace(/([a-z])([A-Z])/g, "$1 $2")
-      .replace(/^\w/, (ch) => ch.toUpperCase())
-  )
+  const words = key.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()
+  return EVIDENCE_LABELS[key] ?? words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-function formatEvidenceValue(value: unknown): string {
-  if (value == null) return "—"
-  if (typeof value === "number") return Number.isInteger(value) ? String(value) : value.toFixed(2)
-  if (typeof value === "string") {
-    // ISO timestamp → format lokal
-    if (/^\d{4}-\d{2}-\d{2}T/.test(value)) return formatDateTime(value)
-    return value
-  }
+function formatScalar(value: unknown): string {
+  if (typeof value === "number") return number.format(value)
   if (typeof value === "boolean") return value ? "Ya" : "Tidak"
-  return JSON.stringify(value)
+  const text = String(value)
+  return ISO_TIME.test(text) ? formatDateTime(text) : (VALUE_LABELS[text] ?? text)
+}
+
+/** Ratakan nilai bertingkat menjadi baris "label nilai"; nilai kosong dilewati. */
+function toLines(value: unknown, path: string[] = []): Line[] {
+  if (value === null || value === "") return []
+  if (typeof value !== "object") return [{ label: path.join(", "), text: formatScalar(value) }]
+  if (Array.isArray(value)) return value.flatMap((item) => toLines(item, path))
+  const fields = value as Record<string, unknown>
+  if (typeof fields.lat === "number" && typeof fields.lng === "number") return [{ label: path.join(", "), text: formatPosition(fields.lat, fields.lng) }]
+  return Object.entries(fields)
+    .filter(([key]) => !INTERNAL_KEY.test(key))
+    .flatMap(([key, item]) => toLines(item, [...path, humanizeKey(key)]))
+}
+
+/** Evidence bebas-skema menjadi pasangan label dan baris nilai. */
+export function evidenceEntries(evidence: Record<string, unknown>): [label: string, lines: Line[]][] {
+  return Object.entries(evidence)
+    .filter(([key, value]) => !INTERNAL_KEY.test(key) && !(key === "licensedWpp" && value !== null && !String(value).startsWith("WPP-")))
+    .map(([key, value]) => {
+      // Alasan routing memuat ID aturan internal; yang berguna hanya agency-nya.
+      if (key === "routing") return [humanizeKey(key), toLines((value as { agencyCode: string }).agencyCode.replace("_", " "))]
+      return [humanizeKey(key), toLines(value)]
+    })
 }
 
 export function AlertEvidence({ alert }: { alert: AlertDetail }) {
-  const vesselLabel = alert.vessel.name ?? `MMSI ${alert.vessel.mmsi}`
-
   return (
-    <SectionPanel title="Bukti Deteksi">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-        <DataRow label="Kapal" value={vesselLabel} />
-        <DataRow label="MMSI" value={alert.vessel.mmsi} />
-        <DataRow label="Bendera" value={alert.vessel.flag ?? "—"} />
-        <DataRow label="Tipe" value={alert.vessel.vesselType ?? "—"} />
-        <DataRow label="Koordinat" value={`${alert.lat.toFixed(4)}, ${alert.lng.toFixed(4)}`} />
-        <DataRow label="Zona" value={alert.wppZone ? `${alert.wppZone.zoneId}` : "—"} />
-        {Object.entries(alert.evidenceJson).map(([key, value]) => (
-          <DataRow key={key} label={humanizeKey(key)} value={formatEvidenceValue(value)} />
-        ))}
-      </div>
-    </SectionPanel>
+    <Panel title="Bukti deteksi">
+      <Facts
+        columns={2}
+        items={[
+          ["Koordinat", `${alert.lat.toFixed(5)}, ${alert.lng.toFixed(5)}`],
+          ["Zona", alert.wppZone && [...new Set([alert.wppZone.zoneId, alert.wppZone.name])].join(", ")],
+          ...evidenceEntries(alert.evidenceJson).map(
+            ([label, lines]) =>
+              [
+                label,
+                lines.length > 0 &&
+                  lines.map((line, i) => (
+                    <span key={i} className="block">
+                      {line.label && <span className="font-normal text-muted-foreground">{line.label} </span>}
+                      {line.text}
+                    </span>
+                  )),
+              ] as const,
+          ),
+        ]}
+      />
+    </Panel>
   )
 }

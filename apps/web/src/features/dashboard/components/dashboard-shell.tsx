@@ -1,66 +1,57 @@
-import { Radio } from "lucide-react"
-import type { ReactNode } from "react"
-import type { SessionUser } from "@/server/session"
-import { DashboardNav } from "./dashboard-nav"
-import { LogoutButton } from "./logout-button"
+import Link from "next/link"
+import { Suspense, type ReactNode } from "react"
+import { Logo } from "@/components/shared"
+import { MobileNav, MobileNavTabs } from "./mobile-nav"
+import { PrimaryNav, PrimaryNavLinks } from "./primary-nav"
 
+/** Bingkai dashboard: bar atas, konten, dan tab bar ponsel. */
 export function DashboardShell({
-  user,
+  admin,
+  actions,
+  userMenu,
+  loading = false,
   children,
-  search,
-  headerActions,
 }: {
-  user: SessionUser
+  admin: boolean
+  actions?: ReactNode
+  userMenu?: ReactNode
+  /**
+   * Kerangka sebelum sesi diketahui. Tidak boleh memuat Suspense: bila kerangka prerender melewati 12,8 KB,
+   * React mengirim batas di dalamnya secara terpisah dan id-nya bentrok dengan isi yang menyusul (error 419).
+   * Karena itu navigasinya tanpa penanda halaman aktif.
+   */
+  loading?: boolean
   children: ReactNode
-  /** Header search slot (e.g. NL search) — composed by the route layout. */
-  search?: ReactNode
-  /** Header action slot (live indicator, scope toggle, assistant button, ...). */
-  headerActions?: ReactNode
 }) {
   return (
-    <div className="bg-abyss text-foam flex min-h-svh">
-      <aside className="bg-trench/95 border-fog hidden w-60 shrink-0 border-r lg:flex lg:flex-col">
-        <div className="border-fog flex h-16 items-center gap-3 border-b px-5">
-          <div className="border-signal/50 bg-signal/10 relative grid size-8 place-items-center rounded-sm border">
-            <span className="bg-signal size-2 rounded-full" />
-            <span className="sonar-ping absolute size-8" />
-          </div>
-          <div>
-            <div className="font-display text-foam text-lg font-semibold">SIREN</div>
-            <div className="font-data text-fathom text-[0.65rem] uppercase">
-              Command Console
-            </div>
-          </div>
+    <div className="flex min-h-svh flex-col">
+      <a href="#konten" className="sr-only z-50 rounded-md bg-primary px-3 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2">
+        Langsung ke konten
+      </a>
+      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-4 border-b bg-background px-4 md:px-5">
+        <Link href="/dashboard" className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <Logo />
+        </Link>
+        {loading ? (
+          <PrimaryNavLinks pathname={null} />
+        ) : (
+          <Suspense fallback={<PrimaryNavLinks pathname={null} />}>
+            <PrimaryNav />
+          </Suspense>
+        )}
+        <div className="ml-auto flex items-center gap-2">
+          {actions}
+          {userMenu}
         </div>
-        <DashboardNav role={user.role} />
-      </aside>
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="border-fog bg-abyss/90 flex h-14 shrink-0 items-center gap-3 border-b px-4 backdrop-blur md:px-6">
-          {search}
-
-          <div className="ml-auto flex items-center gap-2">
-            {headerActions}
-
-            {/* Identitas disembunyikan <lg agar header muat di tablet (perf pass P2.2.3) */}
-            <div className="border-fog ml-1 hidden h-8 items-center gap-2 border-l pl-3 lg:flex">
-              <div className="bg-deck grid size-7 place-items-center rounded-sm">
-                <Radio className="text-territory size-3.5" />
-              </div>
-              <div className="max-w-40 leading-tight">
-                <div className="text-foam truncate text-xs font-medium">{user.name}</div>
-                <div className="font-data text-fathom truncate text-[0.65rem] uppercase">
-                  {user.agency?.code ?? "NO AGENCY"} · {user.role}
-                </div>
-              </div>
-            </div>
-
-            <LogoutButton />
-          </div>
-        </header>
-
-        <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
-      </div>
+      </header>
+      <main id="konten" className="flex flex-1 flex-col pb-16 lg:pb-0">{children}</main>
+      {loading ? (
+        <MobileNavTabs admin={admin} pathname={null} />
+      ) : (
+        <Suspense>
+          <MobileNav admin={admin} />
+        </Suspense>
+      )}
     </div>
   )
 }

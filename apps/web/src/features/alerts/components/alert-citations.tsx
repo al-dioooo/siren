@@ -1,38 +1,41 @@
-import { ExternalLink } from "lucide-react"
-import { EmptyText, SectionPanel } from "@/components/shared"
+import { ChevronDown, ExternalLink } from "lucide-react"
+import { Panel } from "@/components/shared"
 import type { AlertDetail } from "../alert-types"
 
 export function AlertCitations({ citations }: { citations: AlertDetail["citations"] }) {
   return (
-    <SectionPanel title="Dasar Hukum">
+    <Panel title="Dasar hukum">
       {citations.length === 0 ? (
-        <EmptyText>Tidak ada kutipan pasal untuk rule ini.</EmptyText>
+        <p className="text-muted-foreground">Belum ada pasal yang terhubung dengan pelanggaran ini.</p>
       ) : (
-        <div className="space-y-2">
-          {citations.map((ct) => (
-            <details key={ct.lawRef} className="border-fog group rounded-sm border">
-              <summary className="hover:bg-deck/60 flex cursor-pointer items-center justify-between gap-2 p-3">
-                <span>
-                  <span className="font-data text-signal-bright text-xs uppercase">{ct.lawRef}</span>
-                  <span className="text-foam block text-sm">{ct.title}</span>
-                </span>
-                <span className="text-fathom text-xs group-open:rotate-180">▾</span>
-              </summary>
-              <div className="border-fog border-t p-3">
-                <p className="text-mist-t text-sm leading-relaxed whitespace-pre-line">{ct.body}</p>
-                <a
-                  href={ct.sourceUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-data text-signal-bright mt-2 inline-flex items-center gap-1 text-xs uppercase hover:underline"
-                >
-                  Sumber <ExternalLink className="size-3" />
-                </a>
-              </div>
-            </details>
+        <ul className="divide-y">
+          {citations.map((citation) => (
+            <li key={citation.lawRef}>
+              <details className="group">
+                <summary className="-mx-2 flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-2 py-2.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+                  <span className="min-w-0">
+                    <span className="block font-semibold">{citation.lawRef}</span>
+                    {citation.title !== citation.lawRef && <span className="block text-muted-foreground">{citation.title}</span>}
+                  </span>
+                  <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" aria-hidden="true" />
+                </summary>
+                <div className="pt-1 pb-4">
+                  <p className="whitespace-pre-line leading-relaxed">{citation.body}</p>
+                  <a
+                    href={citation.sourceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-2 inline-flex items-center gap-1.5 rounded-sm underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
+                  >
+                    Buka sumber<span className="sr-only"> {citation.lawRef} di tab baru</span>
+                    <ExternalLink className="size-3.5" aria-hidden="true" />
+                  </a>
+                </div>
+              </details>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-    </SectionPanel>
+    </Panel>
   )
 }

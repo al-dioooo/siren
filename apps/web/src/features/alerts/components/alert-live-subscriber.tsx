@@ -2,37 +2,53 @@
 
 import { useEffect } from "react"
 import { useRouter } from "next/navigation"
+import { LocateFixed } from "lucide-react"
 import { useQueryState, parseAsStringLiteral } from "nuqs"
-import { toast } from "sonner"
-import { emitRtAlert, emitRtStatus } from "@/lib/realtime-events"
+import { RULE_LABELS, type RuleType, type Severity } from "@siren/shared/constants"
+import { SEVERITY_LABELS } from "@/components/shared"
+import { toastManager } from "@/components/ui/toast"
+import { emitRtAlert, emitRtStatus, requestAlertSelect } from "@/lib/realtime-events"
 
 type AlertRow = {
   id: string
   lat: number
   lng: number
-  severity: string
-  rule_type: string
+  severity: Severity
+  rule_type: RuleType
   assigned_agency_id: string | null
 }
 
 const STREAM_URL = "/api/v1/alerts/stream"
+/** Lebih lama dari toast biasa: muncul tanpa diminta, operator bisa sedang melihat ke tempat lain. */
+const TOAST_MS = 10_000
+const REOPEN_MS = 5_000
 
 /**
  * SSE dari API (trigger pg_notify pada INSERT Alert) → router.refresh() + toast
- * + event untuk sonar ping di peta (plan 03 P4.2.1). Filter agency saat
- * scope=mine. EventSource menangani reconnect sendiri, jadi tidak ada backoff
- * manual di sini; status LIVE ikut open/error stream.
+ * + event untuk sonar ping di peta. Filter agency saat
+ * scope=mine. EventSource menyambung ulang sendiri saat koneksi putus, tetapi
+ * berhenti selamanya bila dijawab selain 200 (mis. API sedang restart), jadi
+ * kasus itu dibuka ulang di sini.
  */
 export function AlertLiveSubscriber({ agencyId }: { agencyId: string | null }) {
   const router = useRouter()
   const [scope] = useQueryState("scope", parseAsStringLiteral(["mine", "all"]).withDefault("mine"))
 
   useEffect(() => {
-    // Same-origin: cookie session Better Auth ikut otomatis.
-    const source = new EventSource(STREAM_URL)
+    let source: EventSource
+    let reopen: ReturnType<typeof setTimeout> | undefined
 
     const onReady = () => emitRtStatus({ status: "live" })
-    const onError = () => emitRtStatus({ status: "idle" })
+    const onError = () => {
+      emitRtStatus({ status: "idle" })
+      if (source.readyState === EventSource.CLOSED) {
+        reopen = setTimeout(() => {
+          open()
+          // Alert yang masuk selama terputus tidak dikirim ulang oleh stream.
+          router.refresh()
+        }, REOPEN_MS)
+      }
+    }
 
     const onAlert = (event: MessageEvent<string>) => {
       let alert: AlertRow
@@ -48,20 +64,33 @@ export function AlertLiveSubscriber({ agencyId }: { agencyId: string | null }) {
         return
       }
       emitRtAlert({ id: alert.id, lat: alert.lat, lng: alert.lng, severity: alert.severity })
-      toast("Alert baru masuk", {
-        description: `${alert.rule_type} · ${alert.severity.toUpperCase()}`,
+      const toastId = toastManager.add({
+        type: "info",
+        timeout: TOAST_MS,
+        title: `Alert baru: ${SEVERITY_LABELS[alert.severity]}`,
+        description: RULE_LABELS[alert.rule_type] ?? alert.rule_type,
+        actionProps: {
+          children: <><LocateFixed aria-hidden="true" />Lihat</>,
+          onClick: () => {
+            toastManager.close(toastId)
+            if (!requestAlertSelect(alert.id)) router.push(`/dashboard/alerts/${alert.id}`)
+          },
+        },
       })
       router.refresh()
     }
 
-    source.addEventListener("ready", onReady)
-    source.addEventListener("alert", onAlert)
-    source.addEventListener("error", onError)
+    function open() {
+      // Same-origin: cookie session Better Auth ikut otomatis.
+      source = new EventSource(STREAM_URL)
+      source.addEventListener("ready", onReady)
+      source.addEventListener("alert", onAlert)
+      source.addEventListener("error", onError)
+    }
+    open()
 
     return () => {
-      source.removeEventListener("ready", onReady)
-      source.removeEventListener("alert", onAlert)
-      source.removeEventListener("error", onError)
+      clearTimeout(reopen)
       source.close()
       emitRtStatus({ status: "idle" })
     }

@@ -1,121 +1,69 @@
 "use client"
 
-import { Download, X } from "lucide-react"
-import { parseAsString, useQueryStates } from "nuqs"
+import { Download, FunnelX, Search } from "lucide-react"
+import { debounce, parseAsString, useQueryStates } from "nuqs"
+import { useTransition } from "react"
+import { FilterSelect } from "@/components/shared"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
+import { Spinner } from "@/components/ui/spinner"
+import { ACTION_LABELS, AUDIT_FILTERS } from "../audit-log"
 
-const ACTIONS = [
-  "alert.dispatch",
-  "alert.escalate",
-  "alert.false_positive",
-  "case.open",
-  "case.status_change",
-  "case.note",
-  "case.handoff",
-  "case.attachment_upload",
-  "case.evidence_generated",
-] as const
+const ACTION_OPTIONS = Object.entries(ACTION_LABELS).map(([value, label]) => ({ value, label }))
+const TYPING_MS = 400
 
-/** Filter audit (plan 08 P4.1.2) + tombol export CSV (P4.1.3). */
+/** Filter audit di URL. Export CSV memakai filter yang sama. */
 export function AuditFilters() {
+  const [pending, startTransition] = useTransition()
   const [filters, setFilters] = useQueryStates(
-    {
-      action: parseAsString,
-      actor: parseAsString,
-      from: parseAsString,
-      to: parseAsString,
-      cursor: parseAsString,
-    },
-    { shallow: false },
+    { action: parseAsString, actor: parseAsString, from: parseAsString, to: parseAsString, cursor: parseAsString },
+    { shallow: false, startTransition },
   )
 
-  const activeCount = [filters.action, filters.actor, filters.from, filters.to].filter(Boolean).length
-
-  const csvParams = new URLSearchParams({ format: "csv" })
-  for (const key of ["action", "actor", "from", "to"] as const) {
-    if (filters[key]) csvParams.set(key, filters[key]!)
+  const csv = new URLSearchParams({ format: "csv" })
+  for (const key of AUDIT_FILTERS) {
+    const value = filters[key]?.trim()
+    if (value) csv.set(key, value)
   }
+  const active = AUDIT_FILTERS.some((key) => filters[key])
 
-  const actionItems = [
-    { value: null as string | null, label: "Action" },
-    ...ACTIONS.map((a) => ({ value: a as string | null, label: a })),
-  ]
+  // Cursor milik hasil lama, jadi setiap perubahan filter kembali ke halaman pertama.
+  const typed = (key: "actor" | "from" | "to", value: string) =>
+    void setFilters({ [key]: value || null, cursor: null }, { limitUrlUpdates: debounce(TYPING_MS) })
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Input
-        key={filters.actor ?? ""}
-        defaultValue={filters.actor ?? ""}
-        placeholder="Actor (nama/email)"
-        className="bg-hull border-mist h-8 w-44 text-sm"
-        onKeyDown={(e) => {
-          if (e.key === "Enter")
-            void setFilters({ actor: e.currentTarget.value.trim() || null, cursor: null })
-        }}
-        onBlur={(e) => {
-          const next = e.currentTarget.value.trim() || null
-          if (next !== filters.actor) void setFilters({ actor: next, cursor: null })
-        }}
-      />
-      <Select
-        items={actionItems}
-        value={filters.action}
-        onValueChange={(v) => void setFilters({ action: v as string | null, cursor: null })}
-      >
-        <SelectTrigger size="sm" className="bg-hull border-mist h-8 min-w-36 text-xs">
-          <SelectValue placeholder="Action" />
-        </SelectTrigger>
-        <SelectContent>
-          {actionItems.map((o) => (
-            <SelectItem key={o.value ?? "__all"} value={o.value} className="font-data text-xs">
-              {o.value === null ? "Action: semua" : o.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <input
-        type="date"
-        value={filters.from ?? ""}
-        onChange={(e) => void setFilters({ from: e.target.value || null, cursor: null })}
-        className="bg-hull border-mist text-foam h-8 rounded-sm border px-2 text-xs"
-        aria-label="Dari tanggal"
-      />
-      <span className="text-fathom text-xs">s/d</span>
-      <input
-        type="date"
-        value={filters.to ?? ""}
-        onChange={(e) => void setFilters({ to: e.target.value || null, cursor: null })}
-        className="bg-hull border-mist text-foam h-8 rounded-sm border px-2 text-xs"
-        aria-label="Sampai tanggal"
-      />
-      {activeCount > 0 && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-fathom h-8"
-          onClick={() =>
-            void setFilters({ action: null, actor: null, from: null, to: null, cursor: null })
-          }
-        >
-          <X className="size-3.5" />
-          Bersihkan
+    <div role="group" aria-label="Filter audit" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+      <InputGroup className="w-full sm:w-60">
+        <InputGroupAddon>
+          <Search aria-hidden="true" />
+        </InputGroupAddon>
+        <InputGroupInput
+          type="search"
+          aria-label="Cari pelaku"
+          placeholder="Nama atau email pelaku"
+          value={filters.actor ?? ""}
+          onChange={(e) => typed("actor", e.target.value)}
+        />
+      </InputGroup>
+      <FilterSelect label="Filter aksi" allLabel="Semua aksi" value={filters.action} options={ACTION_OPTIONS} onChange={(action) => void setFilters({ action, cursor: null })} />
+      <label className="flex items-center gap-2">
+        <span className="text-muted-foreground max-sm:w-12">Dari</span>
+        <Input type="date" className="w-40 max-sm:w-38" value={filters.from ?? ""} max={filters.to ?? undefined} onChange={(e) => typed("from", e.target.value)} />
+      </label>
+      <label className="flex items-center gap-2">
+        <span className="text-muted-foreground max-sm:w-12">Sampai</span>
+        <Input type="date" className="w-40 max-sm:w-38" value={filters.to ?? ""} min={filters.from ?? undefined} onChange={(e) => typed("to", e.target.value)} />
+      </label>
+      {active && (
+        <Button variant="ghost" onClick={() => void setFilters({ action: null, actor: null, from: null, to: null, cursor: null })}>
+          <FunnelX aria-hidden="true" />
+          Hapus filter
         </Button>
       )}
-      <Button
-        variant="outline"
-        size="sm"
-        nativeButton={false}
-        render={<a href={`/api/v1/audit?${csvParams}`} />}
-      >
-        <Download className="size-3.5" />
+      {pending && <Spinner aria-label="Memuat audit" className="size-4 text-muted-foreground" />}
+      <Button variant="outline" className="sm:ml-auto" render={<a href={`/api/v1/audit?${csv}`} download />}>
+        <Download aria-hidden="true" />
         Export CSV
       </Button>
     </div>

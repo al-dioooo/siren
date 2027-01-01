@@ -1,100 +1,90 @@
 "use client"
 
-import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs"
+import { FunnelX } from "lucide-react"
+import { debounce, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs"
+import { useTransition } from "react"
 import { AGENCY_CODES } from "@siren/shared/constants"
+import { FilterSelect } from "@/components/shared"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Input } from "@/components/ui/input"
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
+import { Spinner } from "@/components/ui/spinner"
+import { addDays, countDays } from "../summary"
 
-const PRESETS = [
-  { days: 7, label: "7 Hari" },
-  { days: 30, label: "30 Hari" },
-  { days: 90, label: "90 Hari" },
-] as const
+const PRESET_DAYS = [7, 30, 90] as const
+const AGENCY_OPTIONS = AGENCY_CODES.map((value) => ({ value, label: value.replace("_", " ") }))
+/** Mengetik tahun memicu perubahan per angka; tunggu sampai selesai sebelum memuat ulang. */
+const TYPING_MS = 400
 
-function getPresetRange(days: number) {
-  const to = new Date()
-  const from = new Date(to.getTime() - days * 24 * 3_600_000)
-  return {
-    from: from.toISOString().slice(0, 10),
-    to: to.toISOString().slice(0, 10),
-  }
-}
-
-/** Date range + agency picker analytics, tersinkron URL (plan 08 P3.1.3). */
-export function RangePicker() {
+/** Rentang tanggal dan agency, tersimpan di URL. */
+export function RangePicker({
+  range,
+  today,
+}: {
+  /** Rentang yang dipakai API bila URL kosong. */
+  range: { from: string; to: string }
+  /** Hari ini menurut server, dalam UTC seperti datanya. */
+  today: string
+}) {
+  const [pending, startTransition] = useTransition()
   const [params, setParams] = useQueryStates(
-    {
-      from: parseAsString,
-      to: parseAsString,
-      agency: parseAsStringLiteral(AGENCY_CODES),
-    },
-    { shallow: false },
+    { from: parseAsString, to: parseAsString, agency: parseAsStringLiteral(AGENCY_CODES) },
+    { shallow: false, startTransition },
   )
+  const from = params.from ?? range.from
+  const to = params.to ?? range.to
+  const days = to === today ? countDays(from, to) : null
+  const active = params.from !== null || params.to !== null || params.agency !== null
 
-  function preset(days: number) {
-    void setParams(getPresetRange(days))
+  // Input tanggal melaporkan kosong selama satu bagiannya dihapus. Itu belum berarti filter dilepas.
+  const changeDate = (key: "from" | "to", value: string) => {
+    if (value) void setParams({ [key]: value }, { limitUrlUpdates: debounce(TYPING_MS) })
   }
-
-  const activeDays = (() => {
-    if (!params.from) return 30
-    const ms = (params.to ? new Date(params.to) : new Date()).getTime() - new Date(params.from).getTime()
-    return Math.round(ms / (24 * 3_600_000))
-  })()
-
-  const agencyItems = [
-    { value: null as string | null, label: "Agency" },
-    ...AGENCY_CODES.map((a) => ({ value: a as string | null, label: a })),
-  ]
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {PRESETS.map((p) => (
-        <Button
-          key={p.days}
-          size="sm"
-          variant={activeDays === p.days ? "default" : "outline"}
-          onClick={() => preset(p.days)}
-        >
-          {p.label}
+    <div role="group" aria-label="Filter statistik" className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2">
+      <SegmentedControl role="group" aria-label="Rentang cepat">
+        {PRESET_DAYS.map((preset) => (
+          <SegmentedControlItem
+            key={preset}
+            aria-pressed={days === preset}
+            data-pressed={days === preset ? "" : undefined}
+            onClick={() => void setParams({ from: addDays(today, 1 - preset), to: today })}
+            className="text-muted-foreground"
+          >
+            {preset} hari
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
+      <label className="flex items-center gap-2">
+        <span className="text-muted-foreground max-sm:w-12">Dari</span>
+        <Input
+          type="date"
+          className="w-40"
+          value={from}
+          max={to}
+          onChange={(e) => changeDate("from", e.target.value)}
+        />
+      </label>
+      <label className="flex items-center gap-2">
+        <span className="text-muted-foreground max-sm:w-12">Sampai</span>
+        <Input
+          type="date"
+          className="w-40"
+          value={to}
+          min={from}
+          max={today}
+          onChange={(e) => changeDate("to", e.target.value)}
+        />
+      </label>
+      <FilterSelect label="Filter agency" allLabel="Semua agency" value={params.agency} options={AGENCY_OPTIONS} onChange={(agency) => void setParams({ agency })} />
+      {active && (
+        <Button variant="ghost" onClick={() => void setParams({ from: null, to: null, agency: null })}>
+          <FunnelX aria-hidden="true" />
+          Hapus filter
         </Button>
-      ))}
-      <input
-        type="date"
-        value={params.from ?? ""}
-        onChange={(e) => void setParams({ from: e.target.value || null })}
-        className="bg-hull border-mist text-foam h-8 rounded-sm border px-2 text-xs"
-        aria-label="Dari tanggal"
-      />
-      <span className="text-fathom text-xs">s/d</span>
-      <input
-        type="date"
-        value={params.to ?? ""}
-        onChange={(e) => void setParams({ to: e.target.value || null })}
-        className="bg-hull border-mist text-foam h-8 rounded-sm border px-2 text-xs"
-        aria-label="Sampai tanggal"
-      />
-      <Select
-        items={agencyItems}
-        value={params.agency}
-        onValueChange={(v) => void setParams({ agency: (v as (typeof AGENCY_CODES)[number]) ?? null })}
-      >
-        <SelectTrigger size="sm" className="bg-hull border-mist h-8 min-w-28 text-xs">
-          <SelectValue placeholder="Agency" />
-        </SelectTrigger>
-        <SelectContent>
-          {agencyItems.map((o) => (
-            <SelectItem key={o.value ?? "__all"} value={o.value} className="text-xs">
-              {o.value === null ? "Agency: semua" : o.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      )}
+      {pending && <Spinner aria-label="Memuat statistik" className="size-4 text-muted-foreground" />}
     </div>
   )
 }

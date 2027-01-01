@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic"
 import { useEffect, useState } from "react"
-import { Toaster } from "sonner"
+import { TUTORIAL_REPLAY_EVENT } from "@/lib/realtime-events"
 
 const AlertLiveSubscriber = dynamic(
   () => import("@/features/alerts/components/alert-live-subscriber").then((m) => m.AlertLiveSubscriber),
@@ -42,8 +42,8 @@ export function DashboardRuntime({
       setTourMode("replay")
     }
 
-    window.addEventListener("siren:tutorial-replay", replayTour)
-    return () => window.removeEventListener("siren:tutorial-replay", replayTour)
+    window.addEventListener(TUTORIAL_REPLAY_EVENT, replayTour)
+    return () => window.removeEventListener(TUTORIAL_REPLAY_EVENT, replayTour)
   }, [])
 
   return (
@@ -51,13 +51,6 @@ export function DashboardRuntime({
       <AlertLiveSubscriber agencyId={agencyId} />
       <AssistantPanel />
       {tourMode && <OnboardingTour mode={tourMode} onClose={() => setTourMode(null)} />}
-      <Toaster
-        position="bottom-right"
-        theme="dark"
-        toastOptions={{
-          style: { background: "var(--trench)", border: "1px solid var(--fog)", color: "var(--foam)" },
-        }}
-      />
     </>
   )
 }

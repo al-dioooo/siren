@@ -1,64 +1,31 @@
 "use client"
 
-import { ChevronDown } from "lucide-react"
+import { Building2, ChevronDown } from "lucide-react"
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { cn } from "@/lib/utils"
+import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu"
 
 const SCOPES = ["mine", "all"] as const
-const SCOPE_LABELS: Record<(typeof SCOPES)[number], string> = {
-  mine: "Agency Saya",
-  all: "Semua Agency",
-}
+type Scope = (typeof SCOPES)[number]
+const SCOPE_LABELS: Record<Scope, string> = { mine: "Agency Saya", all: "Semua Agency" }
 
-/** Toggle scope feed via URL `?scope=mine|all` (plan 03 P4.1.2). */
+/** Cakupan data lewat `?scope=`, supaya tautan membawa cakupan yang sama. */
 export function ScopeToggle() {
-  const [{ scope }, setScopeState] = useQueryStates(
-    {
-      scope: parseAsStringLiteral(SCOPES).withDefault("mine"),
-      cursor: parseAsString,
-    },
-    { shallow: false },
-  )
-  const label = SCOPE_LABELS[scope]
-
+  const [{ scope }, setParams] = useQueryStates({ scope: parseAsStringLiteral(SCOPES).withDefault("mine"), cursor: parseAsString }, { shallow: false })
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            data-tour="scope-toggle"
-            aria-label={`Scope data: ${label}`}
-            title="Scope data dashboard"
-            variant="outline"
-            size="sm"
-            className="hidden gap-1.5 md:inline-flex"
-          />
-        }
-      >
-        {label}
-        <ChevronDown className="size-3.5" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {SCOPES.map((value) => (
-          <DropdownMenuItem
-            key={value}
-            onClick={() => {
-              if (value === scope) return
-              void setScopeState({ scope: value, cursor: null })
-            }}
-            className={cn(value === scope && "text-signal-bright")}
-          >
-            {SCOPE_LABELS[value]}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Menu>
+      <MenuTrigger render={<Button variant="outline" data-tour="scope-toggle" aria-label={`Cakupan data: ${SCOPE_LABELS[scope]}`} className="max-sm:size-9 max-sm:px-0" />}>
+        <Building2 aria-hidden="true" />
+        <span className="max-sm:hidden">{SCOPE_LABELS[scope]}</span>
+        <ChevronDown className="max-sm:hidden" aria-hidden="true" />
+      </MenuTrigger>
+      <MenuPopup align="end">
+        <MenuRadioGroup value={scope} onValueChange={(next) => void setParams({ scope: next as Scope, cursor: null })}>
+          {SCOPES.map((value) => (
+            <MenuRadioItem key={value} value={value}>{SCOPE_LABELS[value]}</MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+      </MenuPopup>
+    </Menu>
   )
 }

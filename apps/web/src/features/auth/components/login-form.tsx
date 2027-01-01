@@ -1,106 +1,79 @@
-'use client';
+"use client"
 
-import { useRouter, useSearchParams } from 'next/navigation';
-import { useState } from 'react';
-import { useForm, type FieldErrors, type Resolver } from 'react-hook-form';
-import { authClient } from '@/lib/auth-client';
-import { Button } from '@/components/ui/button';
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from '@/components/ui/form';
-import { Input } from '@/components/ui/input';
+import { useRouter } from "next/navigation"
+import { useRef, useState, type FormEvent } from "react"
+import { LogIn } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Field, FieldError, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { authClient } from "@/lib/auth-client"
+import { nextDestination } from "../next-destination"
 
-type LoginInput = {
-  email: string;
-  password: string;
-};
+interface LoginErrors {
+  email?: string
+  password?: string
+  /** Penolakan dari server atau jaringan. */
+  server?: string
+}
 
-const loginResolver: Resolver<LoginInput> = async (values) => {
-  const email = typeof values.email === 'string' ? values.email.trim() : '';
-  const password = typeof values.password === 'string' ? values.password : '';
-  const errors: FieldErrors<LoginInput> = {};
-
-  if (!email.includes('@')) {
-    errors.email = { type: 'validate', message: 'Email tidak valid.' };
-  }
-  if (password.length < 1) {
-    errors.password = { type: 'required', message: 'Password wajib diisi.' };
-  }
-
-  if (Object.keys(errors).length > 0) {
-    return { values: {} as Record<string, never>, errors };
-  }
-
-  return { values: { email, password }, errors: {} };
-};
+const REJECTED: Record<number, string> = {
+  400: "Email atau password salah.",
+  401: "Email atau password salah.",
+  403: "Email atau password salah.",
+  429: "Terlalu banyak percobaan login. Coba lagi dalam beberapa menit.",
+}
+const UNREACHABLE = "Server tidak dapat dihubungi. Periksa koneksi, lalu coba lagi."
 
 export function LoginForm() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const [serverError, setServerError] = useState<string | null>(null);
+  const router = useRouter()
+  const email = useRef<HTMLInputElement>(null)
+  const password = useRef<HTMLInputElement>(null)
+  const [errors, setErrors] = useState<LoginErrors>({})
+  const [pending, setPending] = useState(false)
 
-  const form = useForm<LoginInput>({
-    resolver: loginResolver,
-    defaultValues: { email: '', password: '' },
-  });
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const credentials = { email: email.current!.value.trim(), password: password.current!.value }
+    const invalid: LoginErrors = {}
+    if (!credentials.email.includes("@")) invalid.email = "Email tidak valid."
+    if (!credentials.password) invalid.password = "Password wajib diisi."
+    setErrors(invalid)
+    if (invalid.email) return email.current!.focus()
+    if (invalid.password) return password.current!.focus()
 
-  async function onSubmit(values: LoginInput) {
-    setServerError(null);
-    const { error } = await authClient.signIn.email({
-      email: values.email,
-      password: values.password,
-    });
-    if (error) {
-      setServerError(
-        error.status === 429
-          ? 'Terlalu banyak percobaan login. Coba lagi dalam beberapa menit.'
-          : 'Email atau password salah.',
-      );
-      return;
+    setPending(true)
+    const status = await authClient.signIn.email(credentials).then(
+      ({ error }) => (error ? error.status : 200),
+      () => 0,
+    )
+    if (status !== 200) {
+      setErrors({ server: REJECTED[status] ?? UNREACHABLE })
+      setPending(false)
+      return
     }
-    router.push(searchParams.get('next') ?? '/dashboard');
-    router.refresh();
+    // Tombol tetap memuat sampai halaman tujuan menggantikan form ini.
+    router.push(nextDestination(new URLSearchParams(window.location.search).get("next"), window.location.origin))
+    router.refresh()
+  }
+
+  const clear = (field: "email" | "password") => {
+    if (errors[field] || errors.server) setErrors((current) => ({ ...current, [field]: undefined, server: undefined }))
   }
 
   return (
-    <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-        <FormField
-          control={form.control}
-          name="email"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Email</FormLabel>
-              <FormControl>
-                <Input type="email" placeholder="operator@siren.id" autoComplete="email" {...field} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control}
-          name="password"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Password</FormLabel>
-              <FormControl>
-                <Input type="password" autoComplete="current-password" {...field} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        {serverError && <p className="text-destructive text-sm">{serverError}</p>}
-        <Button type="submit" className="w-full" disabled={form.formState.isSubmitting}>
-          {form.formState.isSubmitting ? 'Masuk…' : 'Masuk'}
-        </Button>
-      </form>
-    </Form>
-  );
+    <form noValidate onSubmit={submit} className="space-y-5">
+      <Field invalid={!!errors.email}>
+        <FieldLabel>Email</FieldLabel>
+        <Input ref={email} name="email" type="email" size="lg" autoComplete="email" placeholder="operator@siren.id" onChange={() => clear("email")} />
+        <FieldError match={!!errors.email}>{errors.email}</FieldError>
+      </Field>
+      <Field invalid={!!errors.password}>
+        <FieldLabel>Password</FieldLabel>
+        <Input ref={password} name="password" type="password" size="lg" autoComplete="current-password" onChange={() => clear("password")} />
+        <FieldError match={!!errors.password}>{errors.password}</FieldError>
+      </Field>
+      {errors.server && <p role="alert" className="text-destructive-foreground">{errors.server}</p>}
+      <Button type="submit" size="xl" className="w-full" loading={pending}><LogIn aria-hidden="true" />Masuk</Button>
+    </form>
+  )
 }

@@ -1,145 +1,87 @@
 import { Suspense } from "react"
 import Link from "next/link"
-import { RULE_LABELS, type CaseStatus, type RuleType, type Severity } from "@siren/shared/constants"
-import { SeverityChip, StatusBadge } from "@/components/shared"
-import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import { apiFetch } from "@/server/api"
-import { relativeTime } from "@/lib/relative-time"
+import { ArrowUpRight, FolderOpen, FunnelX } from "lucide-react"
+import { AGENCY_CODES, CASE_STATUSES, type CaseStatus } from "@siren/shared/constants"
+import { EmptyState, Page, Panel, TableSkeleton } from "@/components/shared"
+import { Button } from "@/components/ui/button"
+import type { CaseSummary } from "@/features/cases/case-types"
 import { CaseFilters } from "@/features/cases/components/case-filters"
+import { CaseTable } from "@/features/cases/components/case-table"
+import { apiFetch } from "@/server/api"
 
-type CaseRow = {
-  id: string
-  caseCode: string
-  status: CaseStatus
-  vessel: { name: string | null; mmsi: string; flag: string | null }
-  agencyCode: string
-  alert: { id: string; ruleType: string; severity: Severity }
-  createdAt: string
-}
+type SearchParams = Promise<Record<string, string | string[] | undefined>>
 
-const LIST_PARAMS = ["scope", "status", "agencyCode"] as const
+/** Batas API per permintaan. */
+const LIST_LIMIT = 50
 
-export default function CasesPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>
-}) {
+const GROUPS: ReadonlyArray<{ title: string; statuses: readonly CaseStatus[] }> = [
+  { title: "Perlu ditindaklanjuti", statuses: ["opened", "in_progress"] },
+  { title: "Menunggu ditutup", statuses: ["resolved"] },
+  { title: "Sudah ditutup", statuses: ["closed"] },
+]
+
+export default function CasesPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <div className="space-y-4">
-      <header>
-        <h1 className="font-display text-xl font-semibold">Cases</h1>
-        <p className="text-mist-t text-sm">Kasus penindakan hasil dispatch — pantau status sampai selesai.</p>
-      </header>
+    <Page title="Cases" description="Case yang perlu ditindaklanjuti tampil lebih dulu, yang terbaru di atas.">
       <CaseFilters />
-      <Suspense fallback={<CasesSkeleton />}>
-        <CasesTable searchParams={searchParams} />
+      <Suspense fallback={<TableSkeleton />}>
+        <CasesList searchParams={searchParams} />
       </Suspense>
-    </div>
+    </Page>
   )
 }
 
-async function CasesTable({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>
-}) {
+async function CasesList({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams
-  const qs = new URLSearchParams()
-  for (const key of LIST_PARAMS) {
-    const value = params[key]
-    if (typeof value === "string" && value) qs.set(key, value)
-  }
+  const status = CASE_STATUSES.find((s) => s === params.status)
+  const agencyCode = AGENCY_CODES.find((code) => code === params.agencyCode)
+  const scope = params.scope === "all" ? "all" : "mine"
 
-  const res = await apiFetch(`/api/v1/cases?${qs}`)
-  if (!res.ok) {
-    return <CasesEmpty text="Cases tidak dapat dimuat — coba muat ulang halaman." />
-  }
-  const { cases } = (await res.json()) as { cases: CaseRow[] }
+  // API hanya memberi 50 case terbaru, jadi diambil per status: case lama yang
+  // masih berjalan tidak boleh hilang karena terdesak case yang sudah ditutup.
+  const lists = await Promise.all(
+    (status ? [status] : CASE_STATUSES).map(async (s) => {
+      const query = new URLSearchParams({ scope, status: s })
+      if (agencyCode) query.set("agencyCode", agencyCode)
+      const res = await apiFetch(`/api/v1/cases?${query}`)
+      if (!res.ok) throw new Error(`Daftar case gagal dimuat: HTTP ${res.status}`)
+      return ((await res.json()) as { cases: CaseSummary[] }).cases
+    }),
+  )
+  const cases = lists.flat().sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
 
-  if (cases.length === 0) {
-    return <CasesEmpty text="Belum ada case untuk filter ini — dispatch alert untuk membuka case." />
-  }
+  if (cases.length === 0) return <NoCases filtered={Boolean(status || agencyCode)} scope={scope} />
 
+  const groups = GROUPS.map(({ title, statuses }) => ({ title, cases: cases.filter((c) => statuses.includes(c.status)) }))
   return (
-    <div className="border-fog bg-trench overflow-x-auto rounded-sm border">
-      <Table>
-        <TableHeader>
-          <TableRow className="border-fog hover:bg-transparent">
-            <TableHead>Case</TableHead>
-            <TableHead>Kapal</TableHead>
-            <TableHead>Pelanggaran</TableHead>
-            <TableHead>Agency</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead>Umur</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {cases.map((k) => (
-            <TableRow key={k.id} className="border-fog hover:bg-deck/60 relative">
-              <TableCell>
-                <Link
-                  href={`/dashboard/cases/${k.id}`}
-                  className="font-data text-signal-bright after:absolute after:inset-0 text-sm hover:underline"
-                >
-                  {k.caseCode}
-                </Link>
-              </TableCell>
-              <TableCell>
-                <span className="text-foam block text-sm font-medium">
-                  {k.vessel.name ?? `MMSI ${k.vessel.mmsi}`}
-                </span>
-                <span className="font-data text-fathom text-xs">MMSI {k.vessel.mmsi}</span>
-              </TableCell>
-              <TableCell>
-                <span className="flex items-center gap-2">
-                  <SeverityChip severity={k.alert.severity} />
-                  <span className="text-mist-t text-sm">
-                    {RULE_LABELS[k.alert.ruleType as RuleType] ?? k.alert.ruleType}
-                  </span>
-                </span>
-              </TableCell>
-              <TableCell>
-                <span className="border-territory/40 text-territory font-data rounded-sm border px-1.5 py-0.5 text-[0.625rem] uppercase">
-                  {k.agencyCode}
-                </span>
-              </TableCell>
-              <TableCell>
-                <StatusBadge status={k.status} />
-              </TableCell>
-              <TableCell className="font-data text-fathom text-xs">{relativeTime(k.createdAt)}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
+    <>
+      <CaseTable groups={groups.filter((group) => group.cases.length > 0)} />
+      {lists.some((list) => list.length === LIST_LIMIT) && (
+        <p className="mt-3 text-muted-foreground">Menampilkan paling banyak {LIST_LIMIT} case terbaru untuk tiap status.</p>
+      )}
+    </>
   )
 }
 
-function CasesEmpty({ text }: { text: string }) {
+function NoCases({ filtered, scope }: { filtered: boolean; scope: "mine" | "all" }) {
+  const own = scope === "mine"
   return (
-    <div className="border-fog bg-trench rounded-sm border px-4 py-16 text-center">
-      <div className="bg-deck mx-auto mb-3 grid size-10 place-items-center rounded-sm">
-        <span className="bg-ok size-2 rounded-full" />
-      </div>
-      <p className="text-mist-t text-sm">{text}</p>
-    </div>
-  )
-}
-
-function CasesSkeleton() {
-  return (
-    <div className="border-fog bg-trench space-y-3 rounded-sm border p-4">
-      {Array.from({ length: 6 }).map((_, i) => (
-        <Skeleton key={i} className="h-10 w-full" />
-      ))}
-    </div>
+    <Panel>
+      {filtered ? (
+        <EmptyState
+          icon={FolderOpen}
+          title="Tidak ada case yang cocok"
+          description={own ? "Tidak ada case di agency Anda untuk filter ini." : "Tidak ada case di semua agency untuk filter ini."}
+          action={<Button variant="outline" render={<Link href={own ? "/dashboard/cases" : "/dashboard/cases?scope=all"} />}><FunnelX aria-hidden="true" />Hapus filter</Button>}
+        />
+      ) : (
+        <EmptyState
+          icon={FolderOpen}
+          title="Belum ada case"
+          description="Case dibuka saat sebuah alert di-dispatch."
+          action={<Button render={<Link href={own ? "/dashboard/alerts" : "/dashboard/alerts?scope=all"} />}><ArrowUpRight aria-hidden="true" />Buka Alerts</Button>}
+        />
+      )}
+    </Panel>
   )
 }

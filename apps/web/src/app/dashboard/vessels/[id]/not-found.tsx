@@ -1,12 +1,19 @@
 import Link from "next/link"
+import { Search, SearchX } from "lucide-react"
+import { EmptyState, Page, Panel } from "@/components/shared"
 import { Button } from "@/components/ui/button"
 
 export default function VesselNotFound() {
   return (
-    <div className="border-fog bg-trench rounded-sm border px-4 py-16 text-center">
-      <h2 className="font-display mb-1 text-lg font-semibold">Kapal tidak ditemukan</h2>
-      <p className="text-mist-t mb-4 text-sm">Kapal mungkin belum terdaftar atau tautannya keliru.</p>
-      <Button nativeButton={false} render={<Link href="/dashboard/vessels" />}>Kembali ke registry</Button>
-    </div>
+    <Page back={{ href: "/dashboard/vessels", label: "Vessels" }} title="Kapal tidak ditemukan">
+      <Panel>
+        <EmptyState
+          icon={SearchX}
+          title="Tautan ini tidak mengarah ke kapal mana pun"
+          description="Kapal belum terdaftar atau tautannya keliru. Cari lagi dengan nama atau MMSI."
+          action={<Button render={<Link href="/dashboard/vessels" />}><Search aria-hidden="true" />Cari kapal</Button>}
+        />
+      </Panel>
+    </Page>
   )
 }

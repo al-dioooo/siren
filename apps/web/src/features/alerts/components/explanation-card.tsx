@@ -1,30 +1,26 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Sparkles } from "lucide-react"
+import { RefreshCw } from "lucide-react"
+import { Panel } from "@/components/shared"
+import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 
 /**
- * Kartu "Analisis SIREN" (plan 07 P2.2.3 / plan 06 P1.2.4, aksen violet).
- * `initialExplanation` terisi (persisted) → render instan tanpa fetch;
- * kosong → skeleton + GET explanation (server persist sekali, lalu stabil).
+ * Analisis SIREN. Yang sudah tersimpan langsung tampil; yang belum dibuat oleh
+ * API saat halaman dibuka, lalu disimpan di sana.
  */
-export function ExplanationCard({
-  alertId,
-  initialExplanation,
-}: {
-  alertId: string
-  initialExplanation: string | null
-}) {
+export function ExplanationCard({ alertId, initialExplanation }: { alertId: string; initialExplanation: string | null }) {
   const [explanation, setExplanation] = useState(initialExplanation)
   const [failed, setFailed] = useState(false)
+  const needed = !explanation && !failed
 
   useEffect(() => {
-    if (explanation) return
+    if (!needed) return
     let cancelled = false
     fetch(`/api/v1/alerts/${encodeURIComponent(alertId)}/explanation`)
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
-      .then((data: { explanation: string }) => {
+      .then((res) => (res.ok ? (res.json() as Promise<{ explanation: string }>) : Promise.reject(new Error(`HTTP ${res.status}`))))
+      .then((data) => {
         if (!cancelled) setExplanation(data.explanation)
       })
       .catch(() => {
@@ -33,27 +29,32 @@ export function ExplanationCard({
     return () => {
       cancelled = true
     }
-  }, [alertId, explanation])
+  }, [alertId, needed])
 
   return (
-    <section className="border-signal/30 bg-signal/5 rounded-sm border p-4">
-      <div className="mb-3 flex items-center gap-2">
-        <Sparkles className="text-signal-bright size-4" />
-        <h2 className="font-display text-signal-bright text-sm font-semibold uppercase tracking-wide">
-          Analisis SIREN
-        </h2>
+    <Panel title="Analisis SIREN">
+      <div aria-live="polite" aria-busy={needed}>
+        {explanation ? (
+          <>
+            <p className="max-w-prose whitespace-pre-line text-[0.9375rem] leading-relaxed">{explanation}</p>
+            <p className="mt-3 text-muted-foreground text-xs">Ditulis otomatis dari bukti deteksi di halaman ini.</p>
+          </>
+        ) : failed ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-muted-foreground">Analisis belum bisa dibuat. Bukti dan dasar hukum di halaman ini tetap lengkap.</p>
+            <Button variant="outline" onClick={() => setFailed(false)}><RefreshCw aria-hidden="true" />Coba lagi</Button>
+          </div>
+        ) : (
+          <>
+            <p className="mb-3 text-muted-foreground">Menyusun analisis dari bukti deteksi.</p>
+            <div className="max-w-prose space-y-2" aria-hidden="true">
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-5/6" />
+              <Skeleton className="h-4 w-2/3" />
+            </div>
+          </>
+        )}
       </div>
-      {explanation ? (
-        <p className="text-foam text-sm leading-relaxed whitespace-pre-line">{explanation}</p>
-      ) : failed ? (
-        <p className="text-mist-t text-sm">Analisis belum tersedia — coba muat ulang halaman.</p>
-      ) : (
-        <div className="space-y-2">
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-5/6" />
-          <Skeleton className="h-4 w-2/3" />
-        </div>
-      )}
-    </section>
+    </Panel>
   )
 }

@@ -1,171 +1,69 @@
-import { Suspense } from "react"
+import { ArrowLeft, FunnelX, ScrollText } from "lucide-react"
 import Link from "next/link"
-import { ShieldCheck } from "lucide-react"
-import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import { apiFetch } from "@/server/api"
-import { formatDateTime } from "@/lib/relative-time"
-import { cn } from "@/lib/utils"
+import { Suspense } from "react"
+import { EmptyState, Page, Panel, TableSkeleton } from "@/components/shared"
+import { Button } from "@/components/ui/button"
+import { AUDIT_FILTERS, type AuditEntry } from "@/features/audit/audit-log"
 import { AuditFilters } from "@/features/audit/components/audit-filters"
+import { AuditTable } from "@/features/audit/components/audit-table"
+import { apiFetch } from "@/server/api"
 
-type AuditEntry = {
-  id: string
-  action: string
-  targetType: string
-  targetId: string
-  actorName: string | null
-  actorEmail: string | null
-  metaJson: Record<string, unknown>
-  createdAt: string
-}
+type SearchParams = Promise<Record<string, string | string[] | undefined>>
 
-/** Warna badge per kelompok action (alert = violet, case = cyan). */
-function actionBadgeClass(action: string): string {
-  if (action.startsWith("alert.")) return "border-signal/40 bg-signal/10 text-signal-bright"
-  if (action === "case.evidence_generated") return "border-ok/40 bg-ok/10 text-ok"
-  return "border-territory/40 bg-territory/10 text-territory"
-}
-
-const AUDIT_PARAMS = ["action", "actor", "from", "to", "cursor"] as const
-
-export default function AuditPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>
-}) {
+export default function AuditPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <div className="space-y-4">
-      <header>
-        <h1 className="font-display text-xl font-semibold">Audit Log</h1>
-        <p className="text-mist-t text-sm">
-          Jejak append-only semua aksi operator — akuntabilitas multi-agency (SDG 16).
-        </p>
-      </header>
-      <AuditFilters />
-      <Suspense fallback={<AuditSkeleton />}>
-        <AuditTable searchParams={searchParams} />
+    <Page title="Audit" description="Catatan tindakan pengguna, tidak bisa diubah atau dihapus.">
+      <Suspense fallback={<TableSkeleton rows={10} />}>
+        <AuditContent searchParams={searchParams} />
       </Suspense>
-    </div>
+    </Page>
   )
 }
 
-async function AuditTable({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>
-}) {
+async function AuditContent({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams
-  const qs = new URLSearchParams()
-  for (const key of AUDIT_PARAMS) {
+  const query = new URLSearchParams()
+  for (const key of AUDIT_FILTERS) {
     const value = params[key]
-    if (typeof value === "string" && value) qs.set(key, value)
+    if (typeof value === "string" && value.trim()) query.set(key, value.trim())
   }
+  const firstHref = `/dashboard/audit?${query}`
+  const filtered = query.size > 0
+  const cursor = typeof params.cursor === "string" && params.cursor ? params.cursor : null
+  if (cursor) query.set("cursor", cursor)
 
-  const res = await apiFetch(`/api/v1/audit?${qs}`)
+  const res = await apiFetch(`/api/v1/audit?${query}`)
   if (res.status === 403) {
     return (
-      <div className="border-fog bg-trench rounded-sm border px-4 py-16 text-center">
-        <ShieldCheck className="text-fathom mx-auto mb-3 size-8" />
-        <h2 className="font-display mb-1 text-lg font-semibold">Akses admin diperlukan</h2>
-        <p className="text-mist-t text-sm">Halaman audit hanya tersedia untuk role admin.</p>
-      </div>
+      <Panel flush>
+        <EmptyState
+          icon={ScrollText}
+          title="Audit hanya untuk admin"
+          description="Akun Anda tidak memiliki peran admin. Hubungi admin SIREN bila Anda perlu memeriksa catatan ini."
+          action={<Button variant="outline" render={<Link href="/dashboard" />}><ArrowLeft aria-hidden="true" />Kembali ke Command</Button>}
+        />
+      </Panel>
     )
   }
-  if (!res.ok) {
-    return (
-      <div className="border-fog bg-trench rounded-sm border px-4 py-16 text-center">
-        <p className="text-mist-t text-sm">Audit log tidak dapat dimuat — coba muat ulang halaman.</p>
-      </div>
-    )
-  }
-
-  const { entries, nextCursor } = (await res.json()) as {
-    entries: AuditEntry[]
-    nextCursor: string | null
-  }
-
-  if (entries.length === 0) {
-    return (
-      <div className="border-fog bg-trench rounded-sm border px-4 py-16 text-center">
-        <p className="text-mist-t text-sm">Tidak ada entri untuk filter ini.</p>
-      </div>
-    )
-  }
-
-  const nextParams = new URLSearchParams(qs)
-  if (nextCursor) nextParams.set("cursor", nextCursor)
+  if (!res.ok) throw new Error(`API /audit gagal: ${res.status}`)
+  const { entries, nextCursor }: { entries: AuditEntry[]; nextCursor: string | null } = await res.json()
+  if (nextCursor) query.set("cursor", nextCursor)
 
   return (
-    <div className="border-fog bg-trench overflow-x-auto rounded-sm border">
-      <Table>
-        <TableHeader>
-          <TableRow className="border-fog hover:bg-transparent">
-            <TableHead>Waktu</TableHead>
-            <TableHead>Actor</TableHead>
-            <TableHead>Action</TableHead>
-            <TableHead>Target</TableHead>
-            <TableHead>Meta</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {entries.map((e) => (
-            <TableRow key={e.id} className="border-fog hover:bg-deck/60">
-              <TableCell className="font-data text-fathom text-xs whitespace-nowrap">
-                {formatDateTime(e.createdAt)}
-              </TableCell>
-              <TableCell>
-                <span className="text-foam block text-sm">{e.actorName ?? "sistem"}</span>
-                {e.actorEmail && (
-                  <span className="font-data text-fathom text-xs">{e.actorEmail}</span>
-                )}
-              </TableCell>
-              <TableCell>
-                <span
-                  className={cn(
-                    "font-data inline-flex rounded-sm border px-1.5 py-0.5 text-[0.6875rem]",
-                    actionBadgeClass(e.action),
-                  )}
-                >
-                  {e.action}
-                </span>
-              </TableCell>
-              <TableCell className="font-data text-mist-t text-xs">
-                {e.targetType}/{e.targetId.slice(0, 18)}…
-              </TableCell>
-              <TableCell className="font-data text-fathom max-w-72 truncate text-xs">
-                {JSON.stringify(e.metaJson)}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      {nextCursor && (
-        <div className="border-fog flex justify-center border-t p-3">
-          <Link
-            href={`/dashboard/audit?${nextParams}`}
-            className="font-data text-signal-bright text-xs uppercase hover:underline"
-          >
-            Muat 100 berikutnya →
-          </Link>
-        </div>
+    <>
+      <AuditFilters />
+      {entries.length > 0 ? (
+        <AuditTable entries={entries} nextHref={nextCursor && `/dashboard/audit?${query}`} firstHref={cursor && firstHref} />
+      ) : (
+        <Panel flush>
+          <EmptyState
+            icon={ScrollText}
+            title={filtered ? "Tidak ada entri yang cocok" : "Belum ada entri audit"}
+            description={filtered ? "Perluas rentang tanggal atau hapus filter untuk melihat entri lain." : "Entri muncul di sini setelah ada tindakan pada alert atau case."}
+            action={filtered && <Button variant="outline" render={<Link href="/dashboard/audit" />}><FunnelX aria-hidden="true" />Hapus filter</Button>}
+          />
+        </Panel>
       )}
-    </div>
-  )
-}
-
-function AuditSkeleton() {
-  return (
-    <div className="border-fog bg-trench space-y-3 rounded-sm border p-4">
-      {Array.from({ length: 10 }).map((_, i) => (
-        <Skeleton key={i} className="h-8 w-full" />
-      ))}
-    </div>
+    </>
   )
 }

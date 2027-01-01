@@ -1,78 +1,70 @@
-import { ArrowRightLeft, MessageSquare, Paperclip } from "lucide-react"
-import { EmptyText } from "@/components/shared"
+import type { ReactNode } from "react"
+import { STATUS_LABELS, Timeline, type TimelineItem } from "@/components/shared"
 import { formatDateTime } from "@/lib/relative-time"
-import type { CaseDetail } from "../case-types"
+import type { CaseAttachment, CaseDetail, CaseUpdate } from "../case-types"
 
-export function CaseTimeline({
-  updates,
-  attachments,
-}: {
-  updates: CaseDetail["updates"]
-  attachments: CaseDetail["attachments"]
-}) {
-  if (updates.length === 0) {
-    return <EmptyText>Belum ada aktivitas pada case ini.</EmptyText>
+/** API menulis handoff sebagai "PSDKP → BAKAMLA: alasan". */
+const HANDOFF_BODY = /^(\w+) → (\w+): ([\s\S]*)$/
+
+/** Riwayat case sebagai kalimat, terlama di atas. */
+export function CaseTimeline({ kasus }: { kasus: CaseDetail }) {
+  // Nama file boleh sama; tiap entri mengambil lampiran berikutnya dengan nama itu.
+  const remaining = [...kasus.attachments]
+  const items: TimelineItem[] = [
+    { id: "opened", time: formatDateTime(kasus.createdAt), label: <Entry author={kasus.openedBy.name}>membuka case</Entry> },
+  ]
+  for (const update of kasus.updates) {
+    let attachment: CaseAttachment | undefined
+    if (update.kind === "attachment") {
+      const index = remaining.findIndex((a) => a.fileName === update.body)
+      if (index >= 0) [attachment] = remaining.splice(index, 1)
+    }
+    items.push({ id: update.id, time: formatDateTime(update.createdAt), label: <UpdateLabel update={update} attachment={attachment} /> })
   }
-
-  return (
-    <ol className="space-y-4">
-      {updates.map((u) => (
-        <TimelineEntry key={u.id} update={u} attachments={attachments} />
-      ))}
-    </ol>
-  )
+  return <Timeline items={items} />
 }
 
-function TimelineEntry({
-  update,
-  attachments,
-}: {
-  update: CaseDetail["updates"][number]
-  attachments: CaseDetail["attachments"]
-}) {
-  const icon =
-    update.kind === "status_change" ? (
-      <span className="bg-signal mt-1 size-2 rounded-full" />
-    ) : update.kind === "handoff" ? (
-      <ArrowRightLeft className="text-territory mt-0.5 size-3.5" />
-    ) : update.kind === "attachment" ? (
-      <Paperclip className="text-fathom mt-0.5 size-3.5" />
-    ) : (
-      <MessageSquare className="text-fathom mt-0.5 size-3.5" />
+function UpdateLabel({ update, attachment }: { update: CaseUpdate; attachment?: CaseAttachment }) {
+  const { kind, body, fromStatus, toStatus, authorName } = update
+  if (kind === "status_change" && toStatus) {
+    return (
+      <Entry author={authorName} body={body}>
+        mengubah status {fromStatus && <>dari {STATUS_LABELS[fromStatus]} </>}ke <span className="font-semibold text-foreground">{STATUS_LABELS[toStatus]}</span>
+      </Entry>
     )
+  }
+  if (kind === "handoff") {
+    const [, from, to, reason] = body?.match(HANDOFF_BODY) ?? []
+    if (!from || !to) return <Entry author={authorName} body={body}>mengalihkan case</Entry>
+    return (
+      <Entry author={authorName} body={reason}>
+        mengalihkan case dari {from.replace("_", " ")} ke <span className="font-semibold text-foreground">{to.replace("_", " ")}</span>
+      </Entry>
+    )
+  }
+  if (kind === "attachment") {
+    return (
+      <Entry author={authorName}>
+        mengunggah{" "}
+        {attachment?.url ? (
+          <a href={attachment.url} target="_blank" rel="noreferrer" className="break-all font-semibold text-foreground underline underline-offset-4">{body}</a>
+        ) : (
+          <span className="break-all font-semibold text-foreground">{body}</span>
+        )}
+      </Entry>
+    )
+  }
+  return <Entry author={authorName} body={body}>menulis catatan</Entry>
+}
 
-  const attachment =
-    update.kind === "attachment" && update.body
-      ? attachments.find((a) => a.fileName === update.body)
-      : undefined
-
+/** Pelaku dan tindakannya di satu baris, isi yang ditulis orang di bawahnya. */
+function Entry({ author, body, children }: { author: string; body?: string | null; children: ReactNode }) {
   return (
-    <li className="flex items-start gap-3">
-      <span className="grid w-4 shrink-0 place-items-center">{icon}</span>
-      <div className="min-w-0 flex-1">
-        <div className="text-foam text-sm">
-          {update.kind === "status_change" ? (
-            <>
-              Status <span className="font-data text-xs uppercase">{update.fromStatus}</span> →{" "}
-              <span className="font-data text-signal-bright text-xs uppercase">{update.toStatus}</span>
-              {update.body && <span className="text-mist-t"> — {update.body}</span>}
-            </>
-          ) : update.kind === "attachment" ? (
-            attachment?.url ? (
-              <a href={attachment.url} target="_blank" rel="noreferrer" className="hover:underline">
-                Lampiran: {update.body}
-              </a>
-            ) : (
-              <>Lampiran: {update.body}</>
-            )
-          ) : (
-            update.body
-          )}
-        </div>
-        <div className="font-data text-fathom text-xs">
-          {update.authorName} · {formatDateTime(update.createdAt)}
-        </div>
-      </div>
-    </li>
+    <>
+      <p className="text-muted-foreground">
+        <span className="font-semibold text-foreground">{author}</span> {children}
+      </p>
+      {body && <p className="my-1 max-w-prose whitespace-pre-line break-words text-[0.9375rem] leading-snug">{body}</p>}
+    </>
   )
 }
