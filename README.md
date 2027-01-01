@@ -4,7 +4,7 @@ Maritime domain awareness platform for Indonesian waters. Detects illegal fishin
 
 ## Features
 
-- **Vessel map** — Mapbox GL map with LOD rendering: heatmap at low zoom, clusters at mid zoom, per-vessel severity symbols at high zoom. Vessel track lines, popovers, and URL-persisted state via nuqs.
+- **Command map and time axis** — Mapbox GL map with vessels, WPP/EEZ/MPA boundaries, an optional density heatmap, and the selected alert. The alert list doubles as a time axis: scrub or replay it to see where the vessel was, with AIS gaps drawn as estimates. Filters, range, and layers persist in the URL via nuqs.
 - **Alert engine** — five automated detection rules running on a watermarked time window: zone violation, AIS gap, MPA loitering, suspicious encounter, and behavior mismatch. Results deduplicated and routed to the responsible Indonesian fisheries agency (WPP jurisdiction).
 - **Real-time feed** — live alert feed powered by Postgres `LISTEN/NOTIFY` streamed to the browser over SSE (`/api/v1/alerts/stream`), with sonar-ping markers on the map and toast notifications.
 - **AI legal assistant** — streaming RAG chat grounded in Indonesian maritime law (UU 31/2004, UU 45/2009, etc.) via pasal.id citations and pgvector semantic search. Natural-language alert filter parsing.
@@ -115,7 +115,6 @@ Default seeded logins:
 |---|---|
 | `NEXT_PUBLIC_APP_URL` | Frontend URL (`http://localhost:3000` in dev) |
 | `NEXT_PUBLIC_MAPBOX_TOKEN` | Mapbox public token (URL-restricted) |
-| `NEXT_PUBLIC_MAPBOX_STYLE_URL` | Custom Mapbox Studio style used by the SIREN command map |
 | `NEXT_PUBLIC_MAPBOX_TILESET_WPP` | Mapbox tileset ID for WPP zones |
 | `NEXT_PUBLIC_MAPBOX_WPP_SOURCE_LAYER` | Source-layer name for the WPP vector tileset |
 | `NEXT_PUBLIC_MAPBOX_TILESET_EEZ` | Mapbox tileset ID for EEZ layer |
@@ -126,11 +125,10 @@ Default seeded logins:
 
 #### Mapbox `.env.local` example
 
-The command map uses a custom Mapbox Studio style plus three uploaded vector tilesets for WPP, EEZ, and MPA boundaries. These values are browser-public `NEXT_PUBLIC_*` credentials and are intentionally copy-ready for `apps/web/.env.local`:
+The command map recolours the standard Mapbox `dark-v11` style in code and adds three uploaded vector tilesets for WPP, EEZ, and MPA boundaries. These values are browser-public `NEXT_PUBLIC_*` credentials and are intentionally copy-ready for `apps/web/.env.local`:
 
 ```bash
 NEXT_PUBLIC_MAPBOX_TOKEN="pk.eyJ1IjoiYWxpY2VldnIiLCJhIjoiY21wYnBpNndmMGJnNjJxczZnNjI5bTc3bCJ9.t8dK3WZZjKOuGyHw8qXRLw"
-NEXT_PUBLIC_MAPBOX_STYLE_URL="mapbox://styles/aliceevr/cmq8i4v06003i01scc6sihhyj"
 
 NEXT_PUBLIC_MAPBOX_TILESET_WPP="mapbox://aliceevr.rotwogz8eodw"
 NEXT_PUBLIC_MAPBOX_WPP_SOURCE_LAYER="76fdd9ad8ae4bc79938f"
