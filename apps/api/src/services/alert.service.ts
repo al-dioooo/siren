@@ -6,9 +6,11 @@ import { customAlphabet } from 'nanoid';
 import {
   AGENCY_CODES,
   ALERT_STATUSES,
+  MAP_TIME_RANGE_HOURS,
   RULE_TYPES,
   SEVERITIES,
   WPP_ZONE_IDS,
+  type MapTimeRange,
   type RuleType,
 } from '@siren/shared';
 import { prisma } from '../lib/prisma';
@@ -19,6 +21,28 @@ const FEED_LIMIT = 30;
 const MAX_LIMIT = 100;
 const TRACK_WINDOW_HOURS = 24;
 const caseCodeId = customAlphabet('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 6);
+
+const START_KEYS = ['lastSeenAt', 'startAt', 'observedAt'] as const;
+const DURATION_KEYS = { gapHours: 3_600_000, durationHours: 3_600_000, durationMinutes: 60_000 } as const;
+
+/**
+ * Awal kejadian dari evidence, lintas rule. Engine mencatat waktunya; data demo
+ * hanya mencatat durasi, jadi awalnya dihitung mundur dari saat alert dibuat.
+ * Null bila keduanya tidak ada (behavior_mismatch).
+ */
+function eventStartFrom(evidence: unknown, createdAt: Date): string | null {
+  if (typeof evidence !== 'object' || evidence === null) return null;
+  const fields = evidence as Record<string, unknown>;
+  for (const key of START_KEYS) {
+    const value = fields[key];
+    if (typeof value === 'string' && !Number.isNaN(Date.parse(value))) return value;
+  }
+  for (const [key, unitMs] of Object.entries(DURATION_KEYS)) {
+    const value = fields[key];
+    if (typeof value === 'number' && value > 0) return new Date(createdAt.getTime() - value * unitMs).toISOString();
+  }
+  return null;
+}
 
 /** Identitas pelaku mutasi — diambil route dari context auth. */
 export type AlertActor = {
@@ -32,7 +56,7 @@ export async function listAlerts(params: {
   severity?: string;
   ruleType?: string;
   status?: string;
-  since?: string; // '24h' | '7d' | '30d'
+  since?: string; // '24h' | '48h' | '7d' | '30d'
   wppZone?: string;
   vesselQuery?: string;
   agencyCode?: string;
@@ -49,7 +73,8 @@ export async function listAlerts(params: {
       ? (await prisma.agency.findUnique({ where: { code: agencyCode }, select: { id: true } }))?.id
       : undefined;
 
-  const sinceHours = since === '7d' ? 168 : since === '30d' ? 720 : since === '24h' ? 24 : null;
+  const sinceHours =
+    since === '30d' ? 720 : since && since in MAP_TIME_RANGE_HOURS ? MAP_TIME_RANGE_HOURS[since as MapTimeRange] : null;
   const wppZoneId =
     wppZone && (WPP_ZONE_IDS as readonly string[]).includes(wppZone)
       ? (await prisma.wppZone.findUnique({ where: { zoneId: wppZone }, select: { id: true } }))?.id
@@ -86,6 +111,12 @@ export async function listAlerts(params: {
 
   const hasMore = alerts.length > limit;
   const page = hasMore ? alerts.slice(0, limit) : alerts;
+  // Alert.wpp_zone_id tidak punya relasi Prisma — kode zona diambil terpisah.
+  const zones = await prisma.wppZone.findMany({
+    where: { id: { in: page.flatMap((a) => a.wppZoneId ?? []) } },
+    select: { id: true, zoneId: true },
+  });
+  const zoneCodes = new Map(zones.map((z) => [z.id, z.zoneId]));
 
   return {
     nextCursor: hasMore ? page[page.length - 1]!.id : null,
@@ -97,8 +128,10 @@ export async function listAlerts(params: {
       lat: a.lat,
       lng: a.lng,
       createdAt: a.createdAt.toISOString(),
+      eventStartAt: eventStartFrom(a.evidenceJson, a.createdAt),
       vessel: a.vessel,
       agencyCode: a.assignedAgency?.code ?? null,
+      wppZone: a.wppZoneId ? (zoneCodes.get(a.wppZoneId) ?? null) : null,
     })),
   };
 }
@@ -142,6 +175,7 @@ export async function getAlertDetail(id: string) {
     lat: alert.lat,
     lng: alert.lng,
     evidenceJson: alert.evidenceJson,
+    eventStartAt: eventStartFrom(alert.evidenceJson, alert.createdAt),
     explanation: alert.explanation,
     explanationAt: alert.explanationAt?.toISOString() ?? null,
     createdAt: alert.createdAt.toISOString(),
@@ -153,7 +187,8 @@ export async function getAlertDetail(id: string) {
     track: {
       type: 'Feature',
       geometry: { type: 'LineString', coordinates: track.map((p) => [p.lng, p.lat]) },
-      properties: { pointCount: track.length },
+      // Sejajar dengan coordinates; dipakai putar ulang kejadian di Command.
+      properties: { pointCount: track.length, timestamps: track.map((p) => p.timestamp.toISOString()) },
     },
     auditTrail: auditTrail.map((a) => ({
       id: a.id,
