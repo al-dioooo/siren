@@ -12,6 +12,7 @@ export const spawnVesselSchema = z.object({
 export type SpawnVesselInput = z.infer<typeof spawnVesselSchema>;
 
 export const stepVesselSchema = z.object({
+  /** Arah kompas: 0 = utara, 90 = timur */
   headingDeg: z.number().min(0).max(360).optional(),
   sogKnots: z.number().min(0).max(30).default(10),
   stepMinutes: z.number().min(1).max(120).default(30),

@@ -130,7 +130,7 @@ export function VesselSimulator({
           }}
         />
         <div className="grid gap-3 sm:grid-cols-3">
-          <NumberField label="Arah (derajat)" value={heading} onChange={setHeading} min={0} max={360} step="any" optional="Arah terakhir" description="0 ke timur, 90 ke utara" />
+          <NumberField label="Arah (derajat)" value={heading} onChange={setHeading} min={0} max={360} step="any" optional="Arah terakhir" description="0 ke utara, 90 ke timur" />
           <NumberField label="Kecepatan (knot)" value={speed} onChange={setSpeed} min={0} max={30} step="any" />
           <NumberField label="Durasi langkah (menit)" value={minutes} onChange={setMinutes} min={1} max={120} step="any" />
         </div>

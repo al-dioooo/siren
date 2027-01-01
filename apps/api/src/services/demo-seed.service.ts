@@ -9,6 +9,7 @@ import {
   type RuleType,
   type Severity,
 } from '@siren/shared';
+import { compassBearing } from '../lib/compass';
 import { prisma } from '../lib/prisma';
 
 // ── Konstanta seeder (sesuai plan 04 P2.2.1) ──
@@ -178,7 +179,7 @@ export async function seedDemoData(opts?: { reset?: boolean }): Promise<SeedCoun
         VALUES (
           ${`seed_pos_${vesselId}_${i}`}, ${vesselId}, ${ts}, ${lat}, ${lng},
           ST_SetSRID(ST_MakePoint(${lng}::float8, ${lat}::float8), 4326),
-          ${Math.round(sog * 10) / 10}, ${Math.round(((heading * 180) / Math.PI + 360) % 360)}, 'seed'
+          ${Math.round(sog * 10) / 10}, ${compassBearing(Math.cos(heading), Math.sin(heading))}, 'seed'
         )
         ON CONFLICT (id) DO UPDATE SET
           "timestamp" = EXCLUDED."timestamp", lat = EXCLUDED.lat, lng = EXCLUDED.lng,
@@ -221,7 +222,7 @@ export async function seedDemoData(opts?: { reset?: boolean }): Promise<SeedCoun
           VALUES (
             ${`seed_pos_${vid}_${i}`}, ${vid}, ${ts}, ${lat}, ${lng + dLng},
             ST_SetSRID(ST_MakePoint(${lng + dLng}::float8, ${lat}::float8), 4326),
-            3.0, ${Math.round(((heading * 180) / Math.PI + 360) % 360)}, 'seed'
+            3.0, ${compassBearing(Math.cos(heading), Math.sin(heading))}, 'seed'
           )
           ON CONFLICT (id) DO UPDATE SET
             "timestamp" = EXCLUDED."timestamp", lat = EXCLUDED.lat, lng = EXCLUDED.lng,
@@ -250,7 +251,7 @@ export async function seedDemoData(opts?: { reset?: boolean }): Promise<SeedCoun
         VALUES (
           ${`seed_pos_${CARGO_TRAWLER.id}_${i}`}, ${CARGO_TRAWLER.id}, ${ts}, ${lat}, ${lng},
           ST_SetSRID(ST_MakePoint(${lng}::float8, ${lat}::float8), 4326),
-          ${Math.round(sog * 10) / 10}, ${Math.round(((heading * 180) / Math.PI + 360) % 360)}, 'seed'
+          ${Math.round(sog * 10) / 10}, ${compassBearing(Math.cos(heading), Math.sin(heading))}, 'seed'
         )
         ON CONFLICT (id) DO UPDATE SET
           "timestamp" = EXCLUDED."timestamp", lat = EXCLUDED.lat, lng = EXCLUDED.lng,
