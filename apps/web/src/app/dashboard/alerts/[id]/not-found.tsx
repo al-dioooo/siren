@@ -1,14 +1,19 @@
 import Link from "next/link"
+import { ArrowUpRight, SearchX } from "lucide-react"
+import { EmptyState, Page, Panel } from "@/components/shared"
 import { Button } from "@/components/ui/button"
 
 export default function AlertNotFound() {
   return (
-    <div className="border-fog bg-trench rounded-sm border px-4 py-16 text-center">
-      <h2 className="font-display mb-1 text-lg font-semibold">Alert tidak ditemukan</h2>
-      <p className="text-mist-t mb-4 text-sm">
-        Alert mungkin sudah dihapus atau tautannya keliru.
-      </p>
-      <Button nativeButton={false} render={<Link href="/dashboard/alerts" />}>Kembali ke queue</Button>
-    </div>
+    <Page title="Alert tidak ditemukan" back={{ href: "/dashboard/alerts", label: "Alerts" }}>
+      <Panel flush>
+        <EmptyState
+          icon={SearchX}
+          title="Tautan ini tidak mengarah ke alert mana pun"
+          description="Alert mungkin sudah dihapus atau tautannya keliru."
+          action={<Button render={<Link href="/dashboard/alerts" />}><ArrowUpRight aria-hidden="true" />Buka semua alert</Button>}
+        />
+      </Panel>
+    </Page>
   )
 }

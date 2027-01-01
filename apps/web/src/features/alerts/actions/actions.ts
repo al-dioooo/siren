@@ -1,6 +1,6 @@
 'use server';
 
-// Server Actions tipis (plan 07 P2.2.4): forward cookie ke API VPS, lalu
+// Server Actions tipis: forward cookie ke API VPS, lalu
 // revalidate halaman alerts. Tidak ada akses DB dari Vercel.
 import { revalidatePath } from 'next/cache';
 import { apiFetch } from '@/server/api';
@@ -8,7 +8,7 @@ import { apiFetch } from '@/server/api';
 export type ActionResult = {
   ok: boolean;
   error?: string;
-  /** `handoff_required` → UI menampilkan dialog konfirmasi handoff */
+  /** `handoff_required`: alert milik agency lain, UI meminta konfirmasi dulu. */
   code?: string;
   caseId?: string;
   caseCode?: string;

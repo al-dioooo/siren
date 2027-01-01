@@ -1,33 +1,51 @@
-import { TerminalSquare } from "lucide-react"
-import { getSessionOrRedirect } from "@/server/session"
+import { ArrowLeft, TerminalSquare } from "lucide-react"
+import Link from "next/link"
+import { Suspense } from "react"
+import { EmptyState, Page, Panel } from "@/components/shared"
+import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 import { ConsolePanels } from "@/features/console/components/console-panels"
+import type { TestVessel } from "@/features/console/types"
+import { apiFetch } from "@/server/api"
+import { getSessionOrRedirect, isAdmin } from "@/server/session"
 
-export const metadata = { title: "Console — SIREN" }
+export const metadata = { title: "Console, SIREN" }
 
-/** Konsol pengujian admin — simulasi kapal, alert engine, injeksi alert, seed/reset. */
-export default async function ConsolePage() {
-  const session = await getSessionOrRedirect()
+/** Alat uji admin: kapal, alert, engine, dan data demo. */
+export default function ConsolePage() {
+  return (
+    <Page title="Console" description="Uji kapal, alert engine, dan feed realtime dengan data buatan.">
+      <Suspense fallback={<ConsoleSkeleton />}>
+        <ConsoleContent />
+      </Suspense>
+    </Page>
+  )
+}
 
-  if (session.role !== "admin") {
+async function ConsoleContent() {
+  if (!isAdmin(await getSessionOrRedirect())) {
     return (
-      <div className="border-fog bg-trench rounded-sm border px-4 py-16 text-center">
-        <TerminalSquare className="text-fathom mx-auto mb-3 size-8" />
-        <h2 className="font-display mb-1 text-lg font-semibold">Akses admin diperlukan</h2>
-        <p className="text-mist-t text-sm">Console pengujian hanya tersedia untuk role admin.</p>
-      </div>
+      <Panel flush>
+        <EmptyState
+          icon={TerminalSquare}
+          title="Console hanya untuk admin"
+          description="Akun Anda tidak memiliki peran admin. Hubungi admin SIREN bila Anda perlu menjalankan pengujian."
+          action={<Button variant="outline" render={<Link href="/dashboard" />}><ArrowLeft aria-hidden="true" />Kembali ke Command</Button>}
+        />
+      </Panel>
     )
   }
+  const res = await apiFetch("/api/v1/console/vessels")
+  const data: { vessels: TestVessel[] } | null = res.ok ? await res.json() : null
+  return <ConsolePanels initialVessels={data && data.vessels} />
+}
 
+function ConsoleSkeleton() {
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="font-display text-xl font-semibold">Testing Console</h1>
-        <p className="text-mist-t text-sm">
-          Uji pergerakan kapal, alert engine, realtime feed, dan data demo. Semua data uji berprefix
-          seed_ dan bisa dibersihkan kapan saja.
-        </p>
-      </div>
-      <ConsolePanels />
+    <div role="status" aria-label="Memuat console" className="grid gap-4 lg:grid-cols-2">
+      <Skeleton className="h-160 w-full rounded-2xl lg:row-span-2" />
+      <Skeleton className="h-76 w-full rounded-2xl" />
+      <Skeleton className="h-80 w-full rounded-2xl" />
     </div>
   )
 }

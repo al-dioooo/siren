@@ -1,117 +1,72 @@
 import { notFound } from "next/navigation"
-import {
-  ALERT_STATUSES,
-  CASE_STATUSES,
-  SEVERITIES,
-} from "@siren/shared/constants"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Bell } from "lucide-react"
+import { ALERT_STATUSES, CASE_STATUSES, SEVERITIES } from "@siren/shared/constants"
+import { AgencyTag, EmptyState, Facts, Page, Panel, SeverityLabel, StatusBadge, Timeline } from "@/components/shared"
 import { Button } from "@/components/ui/button"
-import { DataRow, SeverityChip, StatusBadge } from "@/components/shared"
+import { Input } from "@/components/ui/input"
 
-const colorTokens = [
-  "abyss", "trench", "hull", "deck", "fog", "mist",
-  "signal", "signal-bright", "signal-deep", "territory",
-  "foam", "mist-t", "fathom",
-  "sev-critical", "sev-high", "sev-medium", "sev-low",
-  "ok", "active", "idle",
+const SWATCHES = [
+  ["background", "bg-background"],
+  ["card", "bg-card"],
+  ["popover", "bg-popover"],
+  ["accent", "bg-accent"],
+  ["secondary", "bg-secondary"],
+  ["muted", "bg-muted"],
+  ["primary", "bg-primary"],
+  ["primary-ink", "bg-primary-ink"],
+  ["detection", "bg-detection"],
+  ["jurisdiction", "bg-jurisdiction"],
+  ["severity-critical", "bg-severity-critical"],
+  ["severity-high", "bg-severity-high"],
+  ["severity-medium", "bg-severity-medium"],
+  ["severity-low", "bg-severity-low"],
+  ["success", "bg-success"],
 ] as const
 
-const swatchClass: Record<(typeof colorTokens)[number], string> = {
-  abyss: "bg-abyss", trench: "bg-trench", hull: "bg-hull", deck: "bg-deck",
-  fog: "bg-fog", mist: "bg-mist", signal: "bg-signal",
-  "signal-bright": "bg-signal-bright", "signal-deep": "bg-signal-deep",
-  territory: "bg-territory", foam: "bg-foam", "mist-t": "bg-mist-t",
-  fathom: "bg-fathom", "sev-critical": "bg-sev-critical", "sev-high": "bg-sev-high",
-  "sev-medium": "bg-sev-medium", "sev-low": "bg-sev-low",
-  ok: "bg-ok", active: "bg-active", idle: "bg-idle",
-}
+const BUTTON_VARIANTS = ["default", "outline", "secondary", "ghost", "destructive", "destructive-outline"] as const
 
-/** Galeri komponen dev-only (plan 03 P1.1.4) — bukan bagian rilis produksi. */
+/** Galeri komponen, hanya di mode development. */
 export default function ComponentsGallery() {
-  if (process.env.NODE_ENV === "production") {
-    notFound()
-  }
+  if (process.env.NODE_ENV === "production") notFound()
 
   return (
-    <div className="bg-abyss text-foam min-h-svh space-y-10 p-8">
-      <header>
-        <h1 className="font-display text-2xl font-semibold">SIREN Components</h1>
-        <p className="text-mist-t text-sm">Galeri dev-only — verifikasi token & varian per DESIGN.md §3/§7</p>
-      </header>
-
-      <section className="space-y-3">
-        <h2 className="font-display text-lg">Color Tokens</h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-          {colorTokens.map((token) => (
-            <div key={token} className="border-fog rounded-sm border p-2">
-              <div className={`${swatchClass[token]} border-fog h-12 rounded-sm border`} />
-              <div className="font-data mt-2 text-[0.6875rem] text-mist-t">--{token}</div>
-            </div>
-          ))}
-        </div>
-        <div className="border-fog bg-trench space-y-1 rounded-sm border p-4">
-          <p className="text-foam text-sm">foam di atas abyss/trench — target kontras ≥ 12:1</p>
-          <p className="text-mist-t text-sm">mist-t di atas abyss/trench — target kontras ≥ 4.5:1</p>
-          <p className="font-data text-fathom text-xs">fathom (label sekunder, non-teks-kritis)</p>
-        </div>
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="font-display text-lg">SeverityChip</h2>
-        <div className="flex flex-wrap gap-3">
-          {SEVERITIES.map((s) => (
-            <SeverityChip key={s} severity={s} />
-          ))}
-        </div>
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="font-display text-lg">StatusBadge — Alert</h2>
-        <div className="flex flex-wrap gap-3">
-          {ALERT_STATUSES.map((s) => (
-            <StatusBadge key={s} status={s} />
-          ))}
-        </div>
-        <h2 className="font-display text-lg">StatusBadge — Case</h2>
-        <div className="flex flex-wrap gap-3">
-          {CASE_STATUSES.map((s) => (
-            <StatusBadge key={s} status={s} />
-          ))}
-        </div>
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="font-display text-lg">DataRow</h2>
-        <div className="border-fog bg-hull grid max-w-md grid-cols-2 gap-3 rounded-sm border p-4">
-          <DataRow label="MMSI" value="525021234" />
-          <DataRow label="Zona" value="WPP-711" />
-          <DataRow label="SOG" value="3.2 kn" />
-          <DataRow label="Flag" value="IDN" />
-        </div>
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="font-display text-lg">Card</h2>
-        <Card className="max-w-md">
-          <CardHeader>
-            <CardTitle>KM Samudra Raya</CardTitle>
-            <CardDescription>Alert zone_violation · WPP-711</CardDescription>
-          </CardHeader>
-          <CardContent className="flex items-center justify-between">
-            <SeverityChip severity="critical" />
-            <Button size="sm">Buka detail</Button>
-          </CardContent>
-        </Card>
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="font-display text-lg">Typography</h2>
-        <div className="space-y-2">
-          <p className="font-display text-xl">Space Grotesk — display (--font-display)</p>
-          <p className="text-base">IBM Plex Sans — body (--font-body)</p>
-          <p className="font-data text-sm">IBM Plex Mono — data 525021234 (--font-mono)</p>
-        </div>
-      </section>
-    </div>
+    <Page title="Komponen SIREN" description="Token dan komponen bersama yang dipakai semua halaman.">
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title="Warna" className="lg:col-span-2">
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+            {SWATCHES.map(([name, className]) => (
+              <li key={name}>
+                <div className={`${className} h-12 rounded-lg border`} />
+                <p className="mt-1.5 text-muted-foreground text-xs">{name}</p>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+        <Panel title="Severity dan status">
+          <div className="flex flex-wrap gap-4">{SEVERITIES.map((s) => <SeverityLabel key={s} severity={s} />)}</div>
+          <div className="mt-4 flex flex-wrap gap-2">{[...new Set([...ALERT_STATUSES, ...CASE_STATUSES])].map((s) => <StatusBadge key={s} status={s} />)}</div>
+        </Panel>
+        <Panel title="Kontrol">
+          <div className="flex flex-wrap gap-2">{BUTTON_VARIANTS.map((v) => <Button key={v} variant={v}>{v}</Button>)}<Button loading>loading</Button></div>
+          <Input className="mt-4" aria-label="Contoh isian" placeholder="Contoh isian" />
+        </Panel>
+        <Panel title="Fakta">
+          <Facts items={[["MMSI", "990000021"], ["Bendera", "IDN"], ["IMO", null], ["Agency", <AgencyTag key="agency" code="PSDKP" />]]} />
+        </Panel>
+        <Panel title="Kronologi">
+          <Timeline
+            compact
+            items={[
+              { id: "a", time: "08.20", label: "Sinyal AIS terakhir" },
+              { id: "b", time: "14.32", label: "Alert dibuat" },
+              { id: "c", time: "Kini", label: "Belum ada tindakan", pending: true },
+            ]}
+          />
+        </Panel>
+        <Panel title="Keadaan kosong" className="lg:col-span-2">
+          <EmptyState icon={Bell} title="Tidak ada alert" description="Ubah filter atau perluas rentang waktu." action={<Button variant="outline">Hapus filter</Button>} />
+        </Panel>
+      </div>
+    </Page>
   )
 }

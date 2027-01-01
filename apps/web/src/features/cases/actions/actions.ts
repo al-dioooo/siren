@@ -1,68 +1,47 @@
 'use server';
 
-// Server Actions cases (plan 07 Stage 3) — wrapper tipis ke API VPS.
+// Server Actions cases: wrapper tipis ke API VPS. Lampiran tidak lewat sini
+// karena body Server Action dibatasi 1MB, lihat attachment-upload.tsx.
 import { revalidatePath } from 'next/cache';
+import type { AgencyCode, CaseStatus } from '@siren/shared/constants';
 import { apiFetch } from '@/server/api';
 
-export type CaseActionResult = { ok: boolean; error?: string };
-
-function revalidateCase(caseId: string) {
-  revalidatePath('/dashboard/cases');
-  revalidatePath(`/dashboard/cases/${caseId}`);
+export interface CaseActionResult {
+  ok: boolean;
+  error?: string;
 }
 
-async function toResult(res: Response, caseId: string): Promise<CaseActionResult> {
+async function postCase(caseId: string, path: string, payload: object): Promise<CaseActionResult> {
+  const res = await apiFetch(`/api/v1/cases/${encodeURIComponent(caseId)}/${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     return { ok: false, error: body.error ?? `HTTP ${res.status}` };
   }
-  revalidateCase(caseId);
+  revalidatePath('/dashboard/cases');
+  revalidatePath(`/dashboard/cases/${caseId}`);
   return { ok: true };
 }
 
 export async function changeCaseStatus(
   caseId: string,
-  toStatus: string,
+  toStatus: CaseStatus,
   note?: string,
 ): Promise<CaseActionResult> {
-  const res = await apiFetch(`/api/v1/cases/${encodeURIComponent(caseId)}/status`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ toStatus, note }),
-  });
-  return toResult(res, caseId);
+  return postCase(caseId, 'status', { toStatus, note });
 }
 
 export async function addCaseNote(caseId: string, body: string): Promise<CaseActionResult> {
-  const res = await apiFetch(`/api/v1/cases/${encodeURIComponent(caseId)}/updates`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ body }),
-  });
-  return toResult(res, caseId);
+  return postCase(caseId, 'updates', { body });
 }
 
 export async function handoffCase(
   caseId: string,
-  toAgencyCode: string,
+  toAgencyCode: AgencyCode,
   reason: string,
 ): Promise<CaseActionResult> {
-  const res = await apiFetch(`/api/v1/cases/${encodeURIComponent(caseId)}/handoff`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ toAgencyCode, reason }),
-  });
-  return toResult(res, caseId);
-}
-
-export async function uploadCaseAttachment(
-  caseId: string,
-  formData: FormData,
-): Promise<CaseActionResult> {
-  // FormData diteruskan apa adanya — boundary multipart diatur fetch
-  const res = await apiFetch(`/api/v1/cases/${encodeURIComponent(caseId)}/attachments`, {
-    method: 'POST',
-    body: formData,
-  });
-  return toResult(res, caseId);
+  return postCase(caseId, 'handoff', { toAgencyCode, reason });
 }

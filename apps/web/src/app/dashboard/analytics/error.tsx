@@ -1,13 +1,7 @@
 "use client"
 
-import { Button } from "@/components/ui/button"
+import { RouteError } from "@/components/shared"
 
-export default function AnalyticsError({ reset }: { error: Error; reset: () => void }) {
-  return (
-    <div className="border-fog bg-trench rounded-sm border px-4 py-16 text-center">
-      <h2 className="font-display mb-1 text-lg font-semibold">Analytics tidak dapat dimuat</h2>
-      <p className="text-mist-t mb-4 text-sm">Terjadi gangguan saat menghubungi API. Coba lagi.</p>
-      <Button onClick={() => reset()}>Muat ulang</Button>
-    </div>
-  )
+export default function AnalyticsError({ unstable_retry }: { unstable_retry: () => void }) {
+  return <RouteError title="Statistik belum bisa dimuat" retry={unstable_retry} />
 }

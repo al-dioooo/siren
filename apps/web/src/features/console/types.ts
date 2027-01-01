@@ -1,15 +1,28 @@
-export type TestVessel = {
+export interface VesselPosition {
+  lat: number
+  lng: number
+  sog: number | null
+  cog: number | null
+  timestamp: string
+}
+
+export interface TestVessel {
   id: string
   mmsi: string
   name: string | null
   flag: string | null
   vesselType: string | null
-  lastPosition: { lat: number; lng: number; sog: number | null; cog: number | null; timestamp: string } | null
+  lastPosition: VesselPosition | null
 }
 
-export type SeedCounts = { vessels: number; positions: number; alerts: number; cases: number }
+export interface SeedCounts {
+  vessels: number
+  positions: number
+  alerts: number
+  cases: number
+}
 
-export type EngineRunResult = {
+export interface EngineRunResult {
   windowStart: string
   candidates: number
   created: number

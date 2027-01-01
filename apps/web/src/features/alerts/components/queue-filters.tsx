@@ -1,158 +1,137 @@
 "use client"
 
-import { X } from "lucide-react"
-import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs"
+import { useState, useTransition, type ReactNode } from "react"
+import { FunnelX, ListFilter, Search, X } from "lucide-react"
+import { parseAsString, useQueryStates } from "nuqs"
 import {
   AGENCY_CODES,
+  ALERT_STATUSES,
   RULE_LABELS,
   RULE_TYPES,
+  SEARCH_SINCE_VALUES,
   SEVERITIES,
-  ALERT_STATUSES,
   WPP_ZONE_IDS,
+  type SearchFilter,
+  type SearchSince,
 } from "@siren/shared/constants"
+import { FilterSelect, SEVERITY_LABELS, STATUS_LABELS } from "@/components/shared"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
+import { cn } from "@/lib/utils"
+import { queueFilterParsers } from "./queue-params"
 
-const SINCE_OPTIONS = [
-  { value: "24h", label: "24 Jam" },
-  { value: "7d", label: "7 Hari" },
-  { value: "30d", label: "30 Hari" },
-] as const
+const SINCE_LABELS: Record<SearchSince, string> = { "24h": "24 jam terakhir", "7d": "7 hari terakhir", "30d": "30 hari terakhir" }
 
-/**
- * Panel filter queue alerts (plan 07 P2.1.1) — tersinkron URL via nuqs,
- * field sama dengan `searchFilterSchema` sehingga NL search menulis URL yang sama.
- */
-export function QueueFilters() {
-  const [filters, setFilters] = useQueryStates(
-    {
-      severity: parseAsStringLiteral(SEVERITIES),
-      status: parseAsStringLiteral(ALERT_STATUSES),
-      ruleType: parseAsStringLiteral(RULE_TYPES),
-      agencyCode: parseAsStringLiteral(AGENCY_CODES),
-      wppZone: parseAsStringLiteral(WPP_ZONE_IDS),
-      since: parseAsStringLiteral(["24h", "7d", "30d"] as const),
-      vesselQuery: parseAsString,
-      cursor: parseAsString, // filter berubah → kembali ke halaman pertama
-    },
-    { shallow: false },
-  )
-
-  const activeCount = Object.entries(filters).filter(([k, v]) => k !== "cursor" && v).length
-
-  function set(key: keyof typeof filters, value: string | null) {
-    void setFilters({ [key]: value, cursor: null })
+/** Filter antrean; hasilnya (children) diredupkan selama filter baru dimuat. */
+export function QueueFilters({ children }: { children: ReactNode }) {
+  const [pending, startTransition] = useTransition()
+  const [filters, setParams] = useQueryStates({ ...queueFilterParsers, cursor: parseAsString }, { shallow: false, startTransition })
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState(filters.vesselQuery ?? "")
+  // URL bisa berubah dari luar kotak ini (hapus filter, tombol kembali, pencarian).
+  const [appliedQuery, setAppliedQuery] = useState(filters.vesselQuery)
+  if (appliedQuery !== filters.vesselQuery) {
+    setAppliedQuery(filters.vesselQuery)
+    setText(filters.vesselQuery ?? "")
   }
 
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Input
-        defaultValue={filters.vesselQuery ?? ""}
-        key={filters.vesselQuery ?? ""}
-        placeholder="Nama kapal / MMSI"
-        className="bg-hull border-mist h-8 w-44 text-sm"
-        onKeyDown={(e) => {
-          if (e.key === "Enter") set("vesselQuery", e.currentTarget.value.trim() || null)
-        }}
-        onBlur={(e) => {
-          const next = e.currentTarget.value.trim() || null
-          if (next !== filters.vesselQuery) set("vesselQuery", next)
-        }}
-      />
-      <FilterSelect
-        value={filters.severity}
-        placeholder="Severity"
-        options={SEVERITIES.map((s) => ({ value: s, label: s.toUpperCase() }))}
-        onChange={(v) => set("severity", v)}
-      />
-      <FilterSelect
-        value={filters.status}
-        placeholder="Status"
-        options={ALERT_STATUSES.map((s) => ({ value: s, label: s.replace("_", " ") }))}
-        onChange={(v) => set("status", v)}
-      />
-      <FilterSelect
-        value={filters.ruleType}
-        placeholder="Rule"
-        options={RULE_TYPES.map((r) => ({ value: r, label: RULE_LABELS[r] }))}
-        onChange={(v) => set("ruleType", v)}
-      />
-      <FilterSelect
-        value={filters.agencyCode}
-        placeholder="Agency"
-        options={AGENCY_CODES.map((a) => ({ value: a, label: a }))}
-        onChange={(v) => set("agencyCode", v)}
-      />
-      <FilterSelect
-        value={filters.wppZone}
-        placeholder="WPP"
-        options={WPP_ZONE_IDS.map((w) => ({ value: w, label: w }))}
-        onChange={(v) => set("wppZone", v)}
-      />
-      <FilterSelect
-        value={filters.since}
-        placeholder="Periode"
-        options={[...SINCE_OPTIONS]}
-        onChange={(v) => set("since", v)}
-      />
-      {activeCount > 0 && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-fathom h-8"
-          onClick={() =>
-            void setFilters({
-              severity: null, status: null, ruleType: null, agencyCode: null,
-              wppZone: null, since: null, vesselQuery: null, cursor: null,
-            })
-          }
-        >
-          <X className="size-3.5" />
-          Bersihkan ({activeCount})
-        </Button>
-      )}
-    </div>
-  )
-}
+  // Filter berubah berarti kembali ke halaman pertama.
+  const apply = (next: Partial<SearchFilter>) => void setParams({ ...next, cursor: null })
+  const applyQuery = () => {
+    const vesselQuery = text.trim() || null
+    if (vesselQuery !== filters.vesselQuery) apply({ vesselQuery })
+  }
 
-function FilterSelect({
-  value,
-  placeholder,
-  options,
-  onChange,
-}: {
-  value: string | null
-  placeholder: string
-  options: ReadonlyArray<{ value: string; label: string }>
-  onChange: (value: string | null) => void
-}) {
-  const items = [
-    { value: null, label: placeholder },
-    ...options.map((o) => ({ value: o.value as string | null, label: o.label })),
-  ]
+  const active = [
+    { key: "vesselQuery", label: filters.vesselQuery && `"${filters.vesselQuery}"` },
+    { key: "severity", label: filters.severity && SEVERITY_LABELS[filters.severity] },
+    { key: "status", label: filters.status && STATUS_LABELS[filters.status] },
+    { key: "ruleType", label: filters.ruleType && RULE_LABELS[filters.ruleType] },
+    { key: "agencyCode", label: filters.agencyCode?.replace("_", " ") },
+    { key: "wppZone", label: filters.wppZone },
+    { key: "since", label: filters.since && SINCE_LABELS[filters.since] },
+  ].filter((f) => f.label)
+
   return (
-    <Select
-      items={items}
-      value={value}
-      onValueChange={(v) => onChange(v as string | null)}
-    >
-      <SelectTrigger size="sm" className="bg-hull border-mist h-8 min-w-28 text-xs">
-        <SelectValue placeholder={placeholder} />
-      </SelectTrigger>
-      <SelectContent>
-        {items.map((o) => (
-          <SelectItem key={o.value ?? "__all"} value={o.value} className="text-xs">
-            {o.value === null ? `${o.label}: semua` : o.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <>
+      <div role="search" aria-label="Filter alert" className="mb-4 flex flex-wrap items-center gap-2">
+        <form
+          className="min-w-0 flex-1 md:w-56 md:flex-none"
+          onSubmit={(event) => {
+            event.preventDefault()
+            applyQuery()
+          }}
+        >
+          <InputGroup>
+            <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
+            <InputGroupInput type="search" aria-label="Nama kapal atau MMSI" placeholder="Nama kapal atau MMSI" value={text} onChange={(event) => setText(event.target.value)} onBlur={applyQuery} />
+          </InputGroup>
+        </form>
+        <Button variant="outline" className="md:hidden" aria-expanded={open} aria-controls="queue-filters" onClick={() => setOpen((o) => !o)}>
+          <ListFilter aria-hidden="true" />
+          Filter
+        </Button>
+        <div id="queue-filters" className={cn("grid w-full grid-cols-2 gap-2 md:contents", !open && "max-md:hidden")}>
+          <FilterSelect
+            label="Severity"
+            allLabel="Semua severity"
+            value={filters.severity}
+            options={SEVERITIES.map((value) => ({ value, label: SEVERITY_LABELS[value] }))}
+            onChange={(severity) => apply({ severity })}
+          />
+          <FilterSelect
+            label="Status"
+            allLabel="Semua status"
+            value={filters.status}
+            options={ALERT_STATUSES.map((value) => ({ value, label: STATUS_LABELS[value] }))}
+            onChange={(status) => apply({ status })}
+          />
+          <FilterSelect
+            label="Pelanggaran"
+            allLabel="Semua pelanggaran"
+            value={filters.ruleType}
+            options={RULE_TYPES.map((value) => ({ value, label: RULE_LABELS[value] }))}
+            onChange={(ruleType) => apply({ ruleType })}
+          />
+          <FilterSelect
+            label="Agency"
+            allLabel="Semua agency"
+            value={filters.agencyCode}
+            options={AGENCY_CODES.map((value) => ({ value, label: value.replace("_", " ") }))}
+            onChange={(agencyCode) => apply({ agencyCode })}
+          />
+          <FilterSelect
+            label="Zona"
+            allLabel="Semua zona"
+            value={filters.wppZone}
+            options={WPP_ZONE_IDS.map((value) => ({ value, label: value }))}
+            onChange={(wppZone) => apply({ wppZone })}
+          />
+          <FilterSelect
+            label="Periode"
+            allLabel="Semua waktu"
+            value={filters.since}
+            options={SEARCH_SINCE_VALUES.map((value) => ({ value, label: SINCE_LABELS[value] }))}
+            onChange={(since) => apply({ since })}
+          />
+        </div>
+        {active.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 max-md:w-full">
+            {/* Di layar lebar pilihan aktif sudah terbaca pada select-nya. */}
+            {active.map(({ key, label }) => (
+              <Button key={key} variant="secondary" size="sm" className="md:hidden" aria-label={`Hapus filter ${label}`} onClick={() => apply({ [key]: null })}>
+                <span className="max-w-48 truncate">{label}</span>
+                <X aria-hidden="true" />
+              </Button>
+            ))}
+            <Button variant="ghost" className="max-md:h-8" onClick={() => void setParams(null)}>
+              <FunnelX aria-hidden="true" />
+              {active.length === 1 ? "Hapus filter" : `Hapus ${active.length} filter`}
+            </Button>
+          </div>
+        )}
+      </div>
+      <div aria-busy={pending} className={cn("transition-opacity duration-200", pending && "opacity-50")}>{children}</div>
+    </>
   )
 }

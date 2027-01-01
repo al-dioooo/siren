@@ -1,135 +1,58 @@
 "use client"
 
-import { useState } from "react"
 import Link from "next/link"
-import { BellRing } from "lucide-react"
-import { toast } from "sonner"
-import {
-  RULE_LABELS,
-  RULE_TYPES,
-  SEVERITIES,
-  type RuleType,
-  type Severity,
-} from "@siren/shared/constants"
+import { useState, type FormEvent } from "react"
+import { ArrowUpRight, Plus } from "lucide-react"
+import { RULE_LABELS, RULE_TYPES, SEVERITIES, type AgencyCode, type RuleType, type Severity } from "@siren/shared/constants"
+import { AgencyTag, Panel, SEVERITY_LABELS, SeverityMark } from "@/components/shared"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { toastManager } from "@/components/ui/toast"
+import { postConsole } from "../api"
 import type { TestVessel } from "../types"
+import { SelectField, VesselField } from "./fields"
 
-/** Injeksi alert sintetis — menguji realtime feed, toast, dan sonar ping. */
+const RULE_OPTIONS = RULE_TYPES.map((value) => ({ value, label: RULE_LABELS[value] }))
+const SEVERITY_OPTIONS = SEVERITIES.map((value) => ({ value, label: SEVERITY_LABELS[value], icon: <SeverityMark severity={value} className="size-3!" /> }))
+
+/** Alert sintetis untuk menguji feed realtime, toast, dan ping di peta. */
 export function AlertInjector({ vessels }: { vessels: TestVessel[] }) {
   const [vesselId, setVesselId] = useState<string | null>(null)
   const [ruleType, setRuleType] = useState<RuleType>("zone_violation")
   const [severity, setSeverity] = useState<Severity>("high")
   const [busy, setBusy] = useState(false)
-  const [last, setLast] = useState<{ id: string; agencyCode: string } | null>(null)
+  const [last, setLast] = useState<{ id: string; agencyCode: AgencyCode } | null>(null)
+  const activeId = vessels.some((v) => v.id === vesselId) ? vesselId : null
 
-  async function inject() {
-    if (!vesselId) return
+  const inject = async (event: FormEvent) => {
+    event.preventDefault()
     setBusy(true)
-    try {
-      const res = await fetch("/api/v1/console/alerts", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ vesselId, ruleType, severity }),
-      })
-      if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as { error?: string } | null
-        toast.error(body?.error ?? "Injeksi alert gagal")
-        return
-      }
-      const data = (await res.json()) as { id: string; agencyCode: string }
+    const data = await postConsole<{ id: string; agencyCode: AgencyCode }>("alerts", "Alert uji gagal dibuat", { vesselId: activeId, ruleType, severity })
+    if (data) {
       setLast(data)
-      toast.success(`Alert uji dibuat → ${data.agencyCode}`, {
-        description: RULE_LABELS[ruleType],
-      })
-    } finally {
-      setBusy(false)
+      toastManager.add({ type: "success", title: `Alert uji dikirim ke ${data.agencyCode.replace("_", " ")}`, description: RULE_LABELS[ruleType] })
     }
+    setBusy(false)
   }
 
-  const vesselItems = [
-    { value: null as string | null, label: "Pilih kapal uji" },
-    ...vessels.map((v) => ({ value: v.id as string | null, label: `${v.name ?? "Tanpa nama"} · ${v.mmsi}` })),
-  ]
-  const ruleItems = RULE_TYPES.map((r) => ({ value: r as string | null, label: RULE_LABELS[r] }))
-  const severityItems = SEVERITIES.map((s) => ({ value: s as string | null, label: s }))
-
   return (
-    <section className="border-fog bg-trench rounded-sm border">
-      <header className="border-fog flex h-12 items-center gap-2 border-b px-4">
-        <BellRing className="text-signal-bright size-4" />
-        <h2 className="font-display text-sm font-semibold">Injeksi Alert</h2>
-      </header>
-
-      <div className="space-y-2 p-4">
-        <Select
-          items={vesselItems}
-          value={vesselId}
-          onValueChange={(v) => setVesselId(v as string | null)}
-        >
-          <SelectTrigger size="sm" className="bg-hull border-mist h-8 w-full text-xs">
-            <SelectValue placeholder="Pilih kapal uji" />
-          </SelectTrigger>
-          <SelectContent>
-            {vesselItems.map((o) => (
-              <SelectItem key={o.value ?? "__none"} value={o.value} className="font-data text-xs">
-                {o.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <div className="grid grid-cols-2 gap-2">
-          <Select items={ruleItems} value={ruleType} onValueChange={(v) => setRuleType(v as RuleType)}>
-            <SelectTrigger size="sm" className="bg-hull border-mist h-8 text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {ruleItems.map((o) => (
-                <SelectItem key={o.value} value={o.value} className="font-data text-xs">
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select items={severityItems} value={severity} onValueChange={(v) => setSeverity(v as Severity)}>
-            <SelectTrigger size="sm" className="bg-hull border-mist h-8 text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {severityItems.map((o) => (
-                <SelectItem key={o.value} value={o.value} className="font-data text-xs uppercase">
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+    <Panel title="Injeksi alert">
+      <form onSubmit={(e) => void inject(e)} className="space-y-4">
+        <VesselField vessels={vessels} value={activeId} onChange={setVesselId} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <SelectField label="Pelanggaran" value={ruleType} options={RULE_OPTIONS} onChange={setRuleType} />
+          <SelectField label="Severity" value={severity} options={SEVERITY_OPTIONS} onChange={setSeverity} />
         </div>
-
-        <Button size="sm" disabled={!vesselId || busy} onClick={() => void inject()}>
-          {busy ? "Memproses..." : "Inject alert"}
-        </Button>
-
-        {last && (
-          <p className="font-data text-mist-t text-xs">
-            Alert terakhir →{" "}
-            <Link href={`/dashboard/alerts/${last.id}`} className="text-signal-bright hover:underline">
-              buka detail
-            </Link>{" "}
-            · routing {last.agencyCode}
-          </p>
-        )}
-        <p className="text-fathom text-xs">
-          Alert tampil instan via realtime (toast + sonar ping di peta). Operator scope &quot;Agency
-          Saya&quot; hanya melihat alert yang dirouting ke agency-nya.
-        </p>
-      </div>
-    </section>
+        <Button type="submit" disabled={!activeId} loading={busy}><Plus aria-hidden="true" />Buat alert uji</Button>
+      </form>
+      {last && (
+        <div role="status" className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-4">
+          <p>Alert terakhir dikirim ke <AgencyTag code={last.agencyCode} /></p>
+          <Button variant="outline" size="sm" render={<Link href={`/dashboard/alerts/${last.id}`} />}><ArrowUpRight aria-hidden="true" />Buka alert</Button>
+        </div>
+      )}
+      <p className="mt-4 text-muted-foreground text-xs">
+        Alert langsung muncul sebagai toast dan ping di peta. Operator dengan scope Agency Saya hanya melihat alert untuk agency-nya.
+      </p>
+    </Panel>
   )
 }

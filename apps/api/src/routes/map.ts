@@ -30,6 +30,7 @@ type LastPositionRow = {
   lng: number;
   timestamp: Date;
   sog: number | null;
+  cog: number | null;
   mmsi: string;
   name: string | null;
   flag: string | null;
@@ -48,7 +49,7 @@ mapRoutes.get('/api/v1/map/vessels', requireAuth, async (c) => {
 
   const rows = await prisma.$queryRaw<LastPositionRow[]>`
     SELECT DISTINCT ON (vp.vessel_id)
-      vp.vessel_id AS "vesselId", vp.lat, vp.lng, vp."timestamp", vp.sog,
+      vp.vessel_id AS "vesselId", vp.lat, vp.lng, vp."timestamp", vp.sog, vp.cog,
       v.mmsi, v.name, v.flag, v.vessel_type AS "vesselType"
     FROM "VesselPosition" vp
     JOIN "Vessel" v ON v.id = vp.vessel_id
@@ -85,6 +86,7 @@ mapRoutes.get('/api/v1/map/vessels', requireAuth, async (c) => {
         flag: r.flag,
         vesselType: r.vesselType,
         sog: r.sog,
+        cog: r.cog,
         timestamp: r.timestamp.toISOString(),
         severity: severityByVessel.get(r.vesselId) ?? null,
       },
@@ -112,6 +114,7 @@ mapRoutes.get('/api/v1/vessels/:id/track', requireAuth, async (c) => {
     properties: {
       vesselId,
       pointCount: positions.length,
+      timestamps: positions.map((p) => p.timestamp.toISOString()),
       from: positions[0]?.timestamp.toISOString() ?? null,
       to: positions[positions.length - 1]?.timestamp.toISOString() ?? null,
     },

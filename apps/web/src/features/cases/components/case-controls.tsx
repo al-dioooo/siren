@@ -1,223 +1,137 @@
 "use client"
 
-import { useRef, useState, useTransition } from "react"
-import { ArrowRightLeft, CheckCircle2, FileText, Paperclip, Play, XCircle } from "lucide-react"
-import { toast } from "sonner"
-import { AGENCY_CODES, ATTACHMENT_MAX_BYTES, type CaseStatus } from "@siren/shared/constants"
+import { useState, type FormEvent } from "react"
+import { ArrowRightLeft } from "lucide-react"
+import { AGENCY_CODES, type AgencyCode, type CaseStatus } from "@siren/shared/constants"
+import { HoldButton, holdDone, STATUS_ICONS, STATUS_LABELS } from "@/components/shared"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Field, FieldLabel } from "@/components/ui/field"
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { addCaseNote, changeCaseStatus, handoffCase, uploadCaseAttachment } from "../actions/actions"
+import { changeCaseStatus, handoffCase } from "../actions/actions"
+import { useCaseAction } from "../hooks/use-case-action"
 
-const TRANSITION_META: Record<CaseStatus, { label: string; icon: typeof Play }> = {
-  opened: { label: "Buka kembali", icon: Play },
-  in_progress: { label: "Mulai proses", icon: Play },
-  resolved: { label: "Tandai selesai", icon: CheckCircle2 },
-  closed: { label: "Tutup case", icon: XCircle },
+const MIN_REASON = 3
+
+const TRANSITION_LABELS: Record<CaseStatus, string> = {
+  opened: "Buka kembali",
+  in_progress: "Mulai penanganan",
+  resolved: "Tandai selesai",
+  closed: "Tahan untuk menutup case",
 }
 
-/**
- * Kontrol case (plan 07 P3.1.3–P3.1.6): transisi status (hanya yang legal yang
- * ditawarkan), catatan, upload attachment, handoff agency, tombol PDF.
- */
+const GUIDANCE: Record<CaseStatus, string> = {
+  opened: "Case ini belum ditangani.",
+  in_progress: "Tandai selesai, atau tutup langsung tanpa melewati Resolved. Case yang ditutup tidak bisa dibuka lagi.",
+  resolved: "Penanganan selesai. Case yang ditutup tidak bisa dibuka lagi.",
+  closed: "Case sudah ditutup dan tidak bisa dibuka lagi. Catatan, lampiran, dan handoff masih bisa ditambahkan.",
+}
+
+/** Transisi yang sah menurut API dan handoff. Menutup case harus ditahan karena tidak bisa dibatalkan. */
 export function CaseControls({
   caseId,
+  status,
   agencyCode,
   allowedTransitions,
-  pdfReady,
 }: {
   caseId: string
-  agencyCode: string
+  status: CaseStatus
+  agencyCode: AgencyCode
   allowedTransitions: CaseStatus[]
-  pdfReady: boolean
 }) {
-  const [note, setNote] = useState("")
-  const [handoffOpen, setHandoffOpen] = useState(false)
-  const [toAgency, setToAgency] = useState<string | null>(null)
-  const [handoffReason, setHandoffReason] = useState("")
-  const [pending, startTransition] = useTransition()
-  const fileInput = useRef<HTMLInputElement>(null)
+  const [handoff, setHandoff] = useState(false)
+  const [target, setTarget] = useState<CaseStatus | null>(null)
+  const [closed, setClosed] = useState(false)
+  const { pending, run } = useCaseAction()
 
-  function transition(toStatus: CaseStatus) {
-    startTransition(async () => {
-      const result = await changeCaseStatus(caseId, toStatus)
-      if (result.ok) toast.success(`Status → ${toStatus.replace("_", " ")}`)
-      else toast.error(result.error ?? "Transisi gagal")
+  const transition = (to: CaseStatus) => {
+    setTarget(to)
+    run(() => changeCaseStatus(caseId, to), {
+      success: `Status case sekarang ${STATUS_LABELS[to]}`,
+      failure: "Status case belum berubah",
+      onSuccess: async () => {
+        if (to !== "closed") return
+        setClosed(true)
+        await holdDone()
+      },
     })
   }
 
-  function submitNote() {
-    const body = note.trim()
-    if (!body) return
-    startTransition(async () => {
-      const result = await addCaseNote(caseId, body)
-      if (result.ok) {
-        toast.success("Catatan ditambahkan")
-        setNote("")
-      } else toast.error(result.error ?? "Catatan gagal disimpan")
-    })
-  }
+  if (handoff) return <HandoffForm caseId={caseId} agencyCode={agencyCode} onClose={() => setHandoff(false)} />
 
-  function submitFile(file: File) {
-    if (file.size > ATTACHMENT_MAX_BYTES) {
-      toast.error(`File melebihi batas ${ATTACHMENT_MAX_BYTES / 1024 / 1024}MB`)
-      return
-    }
-    const formData = new FormData()
-    formData.set("file", file)
-    startTransition(async () => {
-      const result = await uploadCaseAttachment(caseId, formData)
-      if (result.ok) toast.success(`${file.name} terunggah`)
-      else toast.error(result.error ?? "Upload gagal")
-      if (fileInput.current) fileInput.current.value = ""
-    })
-  }
+  return (
+    <div className="space-y-3">
+      <p>{GUIDANCE[status]}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        {allowedTransitions.map((to) => {
+          const Icon = STATUS_ICONS[to]
+          const busy = pending && target === to
+          return to === "closed" ? (
+            <HoldButton
+              key={to}
+              icon={Icon}
+              // Selama masih ada jalan lain, menutup bukan aksi utama.
+              variant={allowedTransitions.length > 1 ? "outline" : "default"}
+              loading={busy}
+              done={closed}
+              disabled={pending}
+              onConfirm={() => transition(to)}
+            >
+              {TRANSITION_LABELS[to]}
+            </HoldButton>
+          ) : (
+            <Button key={to} loading={busy} disabled={pending} onClick={() => transition(to)}>
+              <Icon aria-hidden="true" />
+              {TRANSITION_LABELS[to]}
+            </Button>
+          )
+        })}
+        <Button variant="ghost" disabled={pending} onClick={() => setHandoff(true)}>
+          <ArrowRightLeft aria-hidden="true" />
+          Handoff ke agency lain
+        </Button>
+      </div>
+    </div>
+  )
+}
 
-  function submitHandoff() {
-    if (!toAgency || handoffReason.trim().length < 3) return
-    startTransition(async () => {
-      const result = await handoffCase(caseId, toAgency, handoffReason.trim())
-      if (result.ok) {
-        toast.success(`Case dialihkan ke ${toAgency}`)
-        setHandoffOpen(false)
-        setToAgency(null)
-        setHandoffReason("")
-      } else toast.error(result.error ?? "Handoff gagal")
+function HandoffForm({ caseId, agencyCode, onClose }: { caseId: string; agencyCode: AgencyCode; onClose: () => void }) {
+  const [toAgency, setToAgency] = useState<AgencyCode | null>(null)
+  const [reason, setReason] = useState("")
+  const { pending, run } = useCaseAction()
+  const agencies = AGENCY_CODES.filter((code) => code !== agencyCode).map((value) => ({ value, label: value.replace("_", " ") }))
+  const text = reason.trim()
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    if (!toAgency) return
+    run(() => handoffCase(caseId, toAgency, text), {
+      success: `Case dialihkan ke ${toAgency.replace("_", " ")}`,
+      failure: "Case belum dialihkan",
+      onSuccess: onClose,
     })
   }
 
   return (
-    <div className="space-y-4">
-      {/* Transisi status — hanya transisi legal yang punya tombol */}
-      <div className="flex flex-wrap items-center gap-2">
-        {allowedTransitions.map((to) => {
-          const meta = TRANSITION_META[to]
-          return (
-            <Button key={to} disabled={pending} onClick={() => transition(to)}>
-              <meta.icon className="size-4" />
-              {meta.label}
-            </Button>
-          )
-        })}
-        <Button variant="outline" disabled={pending} onClick={() => setHandoffOpen(true)}>
-          <ArrowRightLeft className="size-4" />
-          Handoff
-        </Button>
-        <Button variant="outline" disabled={pending} onClick={() => fileInput.current?.click()}>
-          <Paperclip className="size-4" />
-          Lampiran
-        </Button>
-        {pdfReady ? (
-          <Button
-            variant="outline"
-            nativeButton={false}
-            render={
-              // Download langsung dari endpoint API (auth via cookie, proxy rewrites)
-              <a href={`/api/v1/cases/${encodeURIComponent(caseId)}/evidence.pdf`} />
-            }
-          >
-            <FileText className="size-4" />
-            Generate Evidence PDF
-          </Button>
-        ) : (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <span>
-                  <Button variant="outline" disabled>
-                    <FileText className="size-4" />
-                    Generate Evidence PDF
-                  </Button>
-                </span>
-              }
-            />
-            <TooltipContent>Layanan PDF belum aktif</TooltipContent>
-          </Tooltip>
-        )}
-        <input
-          ref={fileInput}
-          type="file"
-          accept="image/jpeg,image/png,application/pdf"
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0]
-            if (file) submitFile(file)
-          }}
-        />
+    <form onSubmit={submit} className="space-y-3">
+      <Select items={agencies} value={toAgency} onValueChange={(value) => setToAgency(value as AgencyCode)}>
+        <SelectTrigger autoFocus aria-label="Agency tujuan">
+          <SelectValue placeholder="Pilih agency tujuan" />
+        </SelectTrigger>
+        <SelectPopup>
+          {agencies.map(({ value, label }) => (
+            <SelectItem key={value} value={value}>{label}</SelectItem>
+          ))}
+        </SelectPopup>
+      </Select>
+      <Field>
+        <FieldLabel>Alasan handoff</FieldLabel>
+        <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={`Minimal ${MIN_REASON} karakter, tercatat di timeline dan audit`} />
+      </Field>
+      <div className="flex gap-2">
+        <Button type="submit" loading={pending} disabled={!toAgency || text.length < MIN_REASON}><ArrowRightLeft aria-hidden="true" />Alihkan case</Button>
+        <Button variant="ghost" disabled={pending} onClick={onClose}>Batal</Button>
       </div>
-
-      {/* Catatan */}
-      <div className="space-y-2">
-        <Textarea
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder="Tambah catatan perkembangan kasus..."
-          className="bg-hull border-mist"
-          maxLength={2000}
-        />
-        <div className="flex justify-end">
-          <Button size="sm" onClick={submitNote} disabled={pending || !note.trim()}>
-            {pending ? "Menyimpan..." : "Simpan catatan"}
-          </Button>
-        </div>
-      </div>
-
-      {/* Handoff dialog (plan 07 P3.1.5) */}
-      <Dialog open={handoffOpen} onOpenChange={setHandoffOpen}>
-        <DialogContent className="bg-trench border-fog sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="font-display">Handoff Case</DialogTitle>
-            <DialogDescription className="text-mist-t">
-              Alihkan tanggung jawab case ke agency lain. Tercatat di timeline dan audit.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3">
-            <Select
-              items={AGENCY_CODES.filter((a) => a !== agencyCode).map((a) => ({ value: a, label: a }))}
-              value={toAgency}
-              onValueChange={(v) => setToAgency(v as string)}
-            >
-              <SelectTrigger className="bg-hull border-mist w-full">
-                <SelectValue placeholder="Pilih agency tujuan" />
-              </SelectTrigger>
-              <SelectContent>
-                {AGENCY_CODES.filter((a) => a !== agencyCode).map((a) => (
-                  <SelectItem key={a} value={a}>{a}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Textarea
-              value={handoffReason}
-              onChange={(e) => setHandoffReason(e.target.value)}
-              placeholder="Alasan handoff (wajib)"
-              className="bg-hull border-mist"
-            />
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setHandoffOpen(false)} disabled={pending}>
-              Batal
-            </Button>
-            <Button onClick={submitHandoff} disabled={pending || !toAgency || handoffReason.trim().length < 3}>
-              {pending ? "Memproses..." : "Handoff"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
+    </form>
   )
 }

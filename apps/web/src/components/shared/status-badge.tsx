@@ -1,45 +1,45 @@
+import { CircleCheck, CircleDot, CirclePlay, CircleSlash, FolderOpen, Lock, Send, type LucideIcon } from "lucide-react"
 import type { AlertStatus, CaseStatus } from "@siren/shared/constants"
+import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 
 type Status = AlertStatus | CaseStatus
 
-const label: Record<Status, string> = {
+export const STATUS_LABELS: Record<Status, string> = {
   new: "New",
   dispatched: "Dispatched",
-  in_progress: "In Progress",
+  in_progress: "In progress",
   resolved: "Resolved",
-  false_positive: "False Positive",
+  false_positive: "False positive",
   opened: "Opened",
   closed: "Closed",
 }
 
-const statusClass: Record<Status, string> = {
-  new: "border-signal/50 bg-signal/10 text-signal-bright",
-  dispatched: "border-signal bg-signal text-abyss",
-  in_progress: "border-signal/70 bg-signal/15 text-signal-bright",
-  resolved: "border-ok/50 bg-ok/10 text-ok",
-  false_positive: "border-idle/40 bg-idle/10 text-fathom line-through",
-  opened: "border-signal/50 bg-signal/10 text-signal-bright",
-  closed: "border-idle/40 bg-idle/10 text-fathom",
+/** Tombol yang menghasilkan sebuah status memakai ikon status itu. */
+export const STATUS_ICONS: Record<Status, LucideIcon> = {
+  new: CircleDot,
+  dispatched: Send,
+  in_progress: CirclePlay,
+  resolved: CircleCheck,
+  false_positive: CircleSlash,
+  opened: FolderOpen,
+  closed: Lock,
 }
 
-export function StatusBadge({
-  status,
-  className,
-}: {
-  status: Status
-  className?: string
-}) {
+/** Hanya yang menunggu tindakan berwarna violet; yang selesai tanpa hasil diredupkan. */
+const TONE: Partial<Record<Status, string>> = {
+  new: "text-primary-ink",
+  resolved: "text-success-foreground",
+  false_positive: "text-muted-foreground",
+  closed: "text-muted-foreground",
+}
+
+export function StatusBadge({ status, className }: { status: Status; className?: string }) {
+  const Icon = STATUS_ICONS[status]
   return (
-    <span
-      className={cn(
-        "font-data inline-flex h-6 items-center rounded-sm border px-2 text-[0.6875rem] font-medium uppercase",
-        status === "in_progress" && "live-pulse",
-        statusClass[status],
-        className
-      )}
-    >
-      {label[status]}
-    </span>
+    <Badge variant="outline" size="lg" className={cn("bg-transparent dark:bg-transparent", TONE[status], className)}>
+      <Icon aria-hidden="true" />
+      {STATUS_LABELS[status]}
+    </Badge>
   )
 }

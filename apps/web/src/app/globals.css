@@ -1,30 +1,13 @@
 @import "tailwindcss";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
+/* Laptop pendek: konten dipadatkan supaya aksi utama tetap terlihat. */
+@custom-variant short (@media (max-height: 800px));
 
 @theme inline {
-  --color-abyss: var(--abyss);
-  --color-trench: var(--trench);
-  --color-hull: var(--hull);
-  --color-deck: var(--deck);
-  --color-fog: var(--fog);
-  --color-mist: var(--mist);
-  --color-signal: var(--signal);
-  --color-signal-bright: var(--signal-bright);
-  --color-signal-deep: var(--signal-deep);
-  --color-territory: var(--territory);
-  --color-foam: var(--foam);
-  --color-mist-t: var(--mist-t);
-  --color-fathom: var(--fathom);
-  --color-sev-critical: var(--sev-critical);
-  --color-sev-high: var(--sev-high);
-  --color-sev-medium: var(--sev-medium);
-  --color-sev-low: var(--sev-low);
-  --color-ok: var(--ok);
-  --color-active: var(--active);
-  --color-idle: var(--idle);
+  --font-sans: var(--font-mona), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-hubot), var(--font-sans);
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -34,178 +17,305 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-ink: var(--primary-ink);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
 
-  --font-sans: var(--font-body);
-  --font-mono: var(--font-mono);
-  --font-display: var(--font-display);
-  --font-heading: var(--font-display);
+  /* SIREN: violet = aksi utama, yang terpilih, dan deteksi; cyan = jurisdiksi; severity = data. */
+  --color-detection: var(--detection);
+  --color-jurisdiction: var(--jurisdiction);
+  --color-severity-critical: var(--severity-critical);
+  --color-severity-high: var(--severity-high);
+  --color-severity-medium: var(--severity-medium);
+  --color-severity-low: var(--severity-low);
+  --color-severity-critical-ink: var(--severity-critical-ink);
+  --color-severity-high-ink: var(--severity-high-ink);
+  --color-severity-medium-ink: var(--severity-medium-ink);
+  --color-severity-low-ink: var(--severity-low-ink);
 
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 10px;
-  --radius-2xl: 12px;
-  --radius-3xl: 12px;
-  --radius-4xl: 12px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 16px;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Gerak hanya muncul karena pilihan atau peristiwa; tidak ada loop ambient. */
+  --animate-sonar: sonar 1400ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  --animate-rise: rise 320ms var(--ease-out-expo) both;
+  --animate-confirm: confirm 220ms var(--ease-out-expo) both;
+  --animate-skeleton: skeleton 2s -1s infinite linear;
+
+  @keyframes sonar {
+    from {
+      opacity: 1;
+      transform: scale(0.12);
+    }
+    /* Cincin bertahan terlihat hampir sepanjang jalannya, baru memudar di tepi. */
+    60% {
+      opacity: 0.8;
+    }
+    to {
+      opacity: 0;
+      transform: scale(1);
+    }
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+  @keyframes confirm {
+    from {
+      opacity: 0;
+      transform: scale(0.5);
+    }
+  }
+  @keyframes skeleton {
+    to {
+      background-position: -200% 0;
+    }
+  }
 }
 
 :root {
-  --abyss: #080b14;
-  --trench: #0d1220;
-  --hull: #131a2c;
-  --deck: #1a2236;
-  --fog: #232c44;
-  --mist: #2e3a56;
-  --signal: #8b5cf6;
-  --signal-bright: #a78bfa;
-  --signal-deep: #6d28d9;
-  --signal-glow: rgb(139 92 246 / 0.15);
-  --territory: #22d3ee;
-  --territory-dim: rgb(34 211 238 / 0.18);
-  --foam: #eaeef7;
-  --mist-t: #9aa6bf;
-  /* a11y: ≥4.5:1 di atas abyss/trench/hull/deck (Lighthouse color-contrast) */
-  --fathom: #8593ae;
-  --sev-critical: #ef4444;
-  --sev-high: #f97316;
-  --sev-medium: #eab308;
-  --sev-low: #60a5fa;
-  --ok: #10b981;
-  --active: #8b5cf6;
-  --idle: #6b7280;
-
-  --background: var(--abyss);
-  --foreground: var(--foam);
-  --card: var(--hull);
-  --card-foreground: var(--foam);
-  --popover: var(--trench);
-  --popover-foreground: var(--foam);
-  --primary: var(--signal);
-  --primary-foreground: var(--abyss);
-  --secondary: var(--deck);
-  --secondary-foreground: var(--foam);
-  --muted: var(--trench);
-  --muted-foreground: var(--mist-t);
-  --accent: var(--deck);
-  --accent-foreground: var(--foam);
-  --destructive: var(--sev-critical);
-  --border: var(--fog);
-  --input: var(--mist);
-  --ring: var(--signal);
-  --sidebar: var(--trench);
-  --sidebar-foreground: var(--mist-t);
-  --sidebar-primary: var(--signal);
-  --sidebar-primary-foreground: var(--abyss);
-  --sidebar-accent: var(--deck);
-  --sidebar-accent-foreground: var(--foam);
-  --sidebar-border: var(--fog);
-  --sidebar-ring: var(--signal);
-  --chart-1: var(--signal);
-  --chart-2: var(--territory);
-  --chart-3: var(--sev-high);
-  --chart-4: var(--ok);
-  --chart-5: var(--sev-low);
-  --radius: 8px;
-}
-
-.dark {
   color-scheme: dark;
-}
 
-@keyframes sonar-ping {
-  0% {
-    opacity: 0.8;
-    transform: scale(0.6);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(2.4);
-  }
-}
+  /* Permukaan netral. Violet menandai, tidak pernah menjadi bidang di belakang isi. */
+  --background: #0c0c0d;
+  --foreground: #f4f4f5;
+  --card: #151517;
+  --card-foreground: #f4f4f5;
+  --popover: #1c1c1f;
+  --popover-foreground: #f4f4f5;
+  --secondary: #27272b;
+  --secondary-foreground: #f4f4f5;
+  --muted: #1f1f23;
+  --muted-foreground: #a3a3aa;
+  --accent: #222226;
+  --accent-foreground: #f4f4f5;
+  --border: rgb(255 255 255 / 0.09);
+  --input: rgb(255 255 255 / 0.17);
 
-@keyframes signal-pulse {
-  0%,
-  100% {
-    opacity: 0.7;
-    box-shadow: 0 0 0 0 var(--signal-glow);
-  }
-  50% {
-    opacity: 1;
-    box-shadow: 0 0 0 6px transparent;
-  }
+  /* primary = isi tombol utama; primary-ink = teks, ikon, cincin, dan garis di atas permukaan gelap. */
+  --primary: #7c4dff;
+  --primary-foreground: #ffffff;
+  --primary-ink: #b39dff;
+  --ring: #b39dff;
+
+  --destructive: #dc2626;
+  --destructive-foreground: #ff9d9d;
+  --info: #60a5fa;
+  --info-foreground: #a5ccff;
+  --success: #34d399;
+  --success-foreground: #6ee7b7;
+  --warning: #f59e0b;
+  --warning-foreground: #fcd34d;
+
+  --detection: #a78bfa;
+  --jurisdiction: #56c2d6;
+
+  /* Nilai severity dihafal operator: jangan diubah. Ink = varian teks terbaca. */
+  --severity-critical: #ef4444;
+  --severity-high: #f97316;
+  --severity-medium: #eab308;
+  --severity-low: #60a5fa;
+  --severity-critical-ink: #ff8f8f;
+  --severity-high-ink: #ffa663;
+  --severity-medium-ink: #f5cf45;
+  --severity-low-ink: #93c2ff;
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border;
   }
-
   html {
     @apply h-full font-sans;
+    scrollbar-color: var(--input) transparent;
   }
-
   body {
-    @apply min-h-full bg-background text-foreground;
-    background-image:
-      linear-gradient(rgb(34 211 238 / 0.025) 1px, transparent 1px),
-      linear-gradient(90deg, rgb(34 211 238 / 0.025) 1px, transparent 1px);
-    background-size: 72px 72px;
+    @apply min-h-full bg-background text-foreground text-sm;
+    accent-color: var(--primary);
+    caret-color: var(--primary-ink);
   }
-
+  /* Satu-satunya aturan judul: Hubot Sans sedikit dilebarkan. Spasi antarkatanya sempit, jadi dilonggarkan; jangan lebih rapat dari -0.02em. */
   h1,
   h2,
   h3,
-  h4 {
-    @apply font-display;
-    letter-spacing: 0;
+  .font-heading {
+    font-family: var(--font-heading);
+    font-stretch: 112%;
+    letter-spacing: -0.01em;
+    word-spacing: 0.08em;
   }
-
-  button,
-  input,
-  select,
-  textarea {
-    letter-spacing: 0;
+  /* Titik dan koma Mona Sans hampir hilang di antara angka tabular: "15.00" terbaca "1500". */
+  .tabular-nums:not(h1 *, h2 *) {
+    letter-spacing: 0.03em;
+  }
+  ::selection {
+    background: var(--foreground);
+    color: var(--background);
   }
 }
 
-@layer utilities {
-  .font-data {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-  }
+/* Kontrol di atas peta harus solid. Di luar @layer supaya menang atas kelas varian tombol. */
+.solid-controls > button {
+  background-color: var(--card);
+}
+.solid-controls > button:hover {
+  background-color: var(--accent);
+}
 
-  .sonar-ping {
-    animation: sonar-ping 1.2s ease-out;
-    border: 1.5px solid var(--signal);
-    border-radius: 9999px;
+/*
+ * Ikon tombol menjawab kata kerjanya saat disentuh kursor atau ditekan. Satu tempat untuk semua tombol;
+ * ikon yang tidak terdaftar tetap diam. Tombol tahan-tekan dikecualikan selama ditahan: cincinnya mengelilingi ikon.
+ */
+[data-slot="button"] .lucide {
+  transition: transform 180ms var(--ease-out-expo);
+}
+[data-slot="button"]:is(:hover, :active):not([data-holding]) {
+  .lucide-send,
+  .lucide-arrow-up-right {
+    transform: translate(2px, -2px);
   }
+  .lucide-chevron-right,
+  .lucide-step-forward,
+  .lucide-skip-forward,
+  .lucide-log-in,
+  .lucide-log-out {
+    transform: translateX(2px);
+  }
+  .lucide-chevron-left,
+  .lucide-chevrons-left,
+  .lucide-arrow-left {
+    transform: translateX(-2px);
+  }
+  .lucide-download,
+  .lucide-arrow-down,
+  .lucide-chevron-down {
+    transform: translateY(2px);
+  }
+  .lucide-upload,
+  .lucide-arrow-up {
+    transform: translateY(-2px);
+  }
+  .lucide-rotate-ccw {
+    transform: rotate(-90deg);
+  }
+  .lucide-refresh-cw,
+  .lucide-plus,
+  .lucide-x {
+    transform: rotate(90deg);
+  }
+  .lucide-arrow-right-left {
+    transform: rotate(180deg);
+  }
+}
 
-  .live-pulse {
-    animation: signal-pulse 1.8s ease-in-out infinite;
-  }
+/* Tahan-tekan: isian dan cincin di sekeliling ikon berjalan bersama, lalu terurai bila dilepas lebih awal. */
+.hold-fill {
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 180ms ease-out;
+}
+[data-holding] > .hold-fill {
+  transform: scaleX(1);
+  transition: transform 800ms linear;
+}
+.hold-ring {
+  opacity: 0;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition:
+    stroke-dashoffset 180ms ease-out,
+    opacity 0s 180ms;
+}
+[data-holding] > [data-slot="button-icon"] > .lucide {
+  transform: scale(0.8);
+}
+[data-holding] .hold-ring {
+  opacity: 1;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 800ms linear;
+}
+
+/* Slider waktu: input asli, tampil sebagai playhead yang digambar terpisah. */
+.scrub {
+  appearance: none;
+  background: transparent;
+  cursor: ew-resize;
+}
+.scrub::-webkit-slider-thumb {
+  appearance: none;
+  width: 2px;
+  height: 100%;
+  opacity: 0;
+}
+.scrub::-moz-range-thumb {
+  width: 2px;
+  height: 100%;
+  opacity: 0;
+}
+
+/* Kredit Mapbox mengikuti tema dan tetap terlihat. */
+.mapboxgl-map {
+  font: inherit;
+}
+.mapboxgl-ctrl-attrib {
+  background-color: var(--card) !important;
+  color: var(--muted-foreground);
+}
+.mapboxgl-ctrl-attrib a {
+  color: inherit !important;
+}
+.mapboxgl-ctrl-attrib-button {
+  filter: invert(1);
+  opacity: 0.7;
+}
+.mapboxgl-ctrl-group:not(:empty) {
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--input);
+}
+.mapboxgl-ctrl-group button + button {
+  border-color: var(--input);
+}
+.mapboxgl-ctrl-group button:hover {
+  background-color: var(--accent) !important;
+}
+.mapboxgl-ctrl-group button .mapboxgl-ctrl-icon {
+  filter: invert(1);
+}
+/* Di atas marker alert, yang z-index-nya sampai 3. */
+.mapboxgl-popup {
+  z-index: 4;
+}
+.mapboxgl-popup-content {
+  background: transparent !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+}
+.mapboxgl-popup-tip {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -217,17 +327,4 @@
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
   }
-}
-
-/* Map popover (DESIGN.md §7): buang frame putih default mapbox-gl */
-.siren-map-popup .mapboxgl-popup-content {
-  background: transparent;
-  border-radius: 0;
-  box-shadow: none;
-  padding: 0;
-}
-
-.siren-map-popup .mapboxgl-popup-tip {
-  border-top-color: var(--mist);
-  border-bottom-color: var(--mist);
 }

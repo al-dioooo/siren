@@ -1,45 +1,27 @@
-import type { Metadata } from "next";
-import { IBM_Plex_Mono, IBM_Plex_Sans, Space_Grotesk } from "next/font/google";
-import { NuqsAdapter } from "nuqs/adapters/next/app";
-import "mapbox-gl/dist/mapbox-gl.css";
-import "./globals.css";
+import type { Metadata } from "next"
+import { Hubot_Sans, Mona_Sans } from "next/font/google"
+import { NuqsAdapter } from "nuqs/adapters/next/app"
+import { ToastProvider } from "@/components/ui/toast"
+import "mapbox-gl/dist/mapbox-gl.css"
+import "./globals.css"
 
-const display = Space_Grotesk({
-  variable: "--font-display",
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
-});
-
-const body = IBM_Plex_Sans({
-  variable: "--font-body",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-});
-
-const mono = IBM_Plex_Mono({
-  variable: "--font-mono",
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-});
+const hubot = Hubot_Sans({ variable: "--font-hubot", subsets: ["latin"], axes: ["wdth"] })
+const mona = Mona_Sans({ variable: "--font-mona", subsets: ["latin"], axes: ["wdth"] })
 
 export const metadata: Metadata = {
   title: "SIREN",
   description: "Spatial Intelligence for Illegal Fishing Response",
-};
+}
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html
-      lang="id"
-      className={`${display.variable} ${body.variable} ${mono.variable} dark h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col">
-        <NuqsAdapter>{children}</NuqsAdapter>
+    <html lang="id" className={`${hubot.variable} ${mona.variable} dark h-full antialiased`}>
+      <body className="flex min-h-full flex-col">
+        <NuqsAdapter>
+          {/* Atas tengah: di bawah menutupi sumbu waktu Command dan tab bar ponsel. */}
+          <ToastProvider position="top-center">{children}</ToastProvider>
+        </NuqsAdapter>
       </body>
     </html>
-  );
+  )
 }

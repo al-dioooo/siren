@@ -1,137 +1,141 @@
 import Image from "next/image"
 import Link from "next/link"
-import { Bot, FileText, Map, Network, Radar } from "lucide-react"
+import type { ReactNode } from "react"
+import { ArrowDown, ChevronDown, ExternalLink, FileText, LogIn } from "lucide-react"
+import { Logo } from "@/components/shared"
+import { Button } from "@/components/ui/button"
+import { DispatchDemo } from "./dispatch-demo"
+import { ReplayHero } from "./replay-hero"
+import { RulePatterns } from "./rule-patterns"
 
-const FEATURES = [
-  {
-    title: "Peta Command Center",
-    body: "Mapbox dark console untuk WPP, ZEE, MPA, heatmap, cluster, dan track kapal.",
-    icon: Map,
-  },
-  {
-    title: "5-rule Alert Engine",
-    body: "Zone violation, AIS gap, loitering MPA, suspicious encounter, dan behavior mismatch.",
-    icon: Radar,
-  },
-  {
-    title: "AI Assistant + Citations",
-    body: "Jawaban hukum maritim dengan rujukan pasal yang bisa dibuka di panel kerja.",
-    icon: Bot,
-  },
-  {
-    title: "Evidence PDF",
-    body: "Kronologi, peta statis, analisis SIREN, citations, dan blok tanda tangan.",
-    icon: FileText,
-  },
-  {
-    title: "Multi-agency Dispatch",
-    body: "Scope agency, handoff, case workflow, dan audit trail untuk akuntabilitas.",
-    icon: Network,
-  },
-]
+/** Kutipan dari korpus hukum SIREN, sama dengan yang dipakai asisten. */
+const AIS_ARTICLE = {
+  lawRef: "PM 7/2021 Pasal 6",
+  body: "Nakhoda kapal berbendera Indonesia dan kapal asing yang berlayar di wilayah perairan Indonesia wajib memasang dan mengaktifkan Sistem Identifikasi Otomatis (Automatic Identification System/AIS) secara terus-menerus; menonaktifkan AIS tanpa alasan yang sah dikenai sanksi sesuai ketentuan peraturan perundang-undangan.",
+  sourceUrl: "https://peraturan.go.id/id/permenhub-no-pm-7-tahun-2021",
+} as const
 
-const AGENCIES = ["PSDKP", "BAKAMLA", "KKP", "POLRI", "TNI AL"]
+const EVIDENCE_PAGES = [
+  { src: "/landing/evidence-1.webp", alt: "Halaman pertama berkas bukti: identitas kapal, peta lokasi, dan analisis SIREN." },
+  { src: "/landing/evidence-2.webp", alt: "Halaman kedua berkas bukti: kronologi penanganan dan dasar hukum." },
+] as const
 
 export function LandingPage() {
   return (
-    <main className="bg-abyss text-foam relative isolate min-h-svh overflow-hidden">
-      <Image
-        src="/landing/dashboard-preview.png"
-        alt="Tampilan dashboard SIREN dengan peta kapal dan alert feed"
-        fill
-        priority
-        sizes="100vw"
-        className="object-cover opacity-28"
-      />
-      <div className="absolute inset-0 bg-abyss/82" />
-      <div className="absolute inset-x-0 bottom-0 h-1/2 bg-trench/60" />
+    <>
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-background px-5 md:px-10">
+        <Logo />
+        <Button variant="outline" render={<Link href="/login" />}><LogIn aria-hidden="true" />Masuk</Button>
+      </header>
 
-      <div className="relative z-10 flex min-h-svh flex-col px-4 py-4 sm:px-8 sm:py-5 lg:px-10">
-        <header className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="border-signal/50 bg-signal/10 relative grid size-9 place-items-center rounded-sm border">
-              <span className="bg-signal size-2 rounded-full" />
-              <span className="sonar-ping absolute size-9" />
-            </div>
+      <main>
+        <ReplayHero>
+          <h1 id="judul" className="text-balance font-semibold text-[2.25rem] leading-[1.05] sm:text-6xl xl:text-7xl">
+            Putar ulang saat kapal menghilang
+          </h1>
+          <p className="mt-5 max-w-[46ch] text-base text-muted-foreground leading-relaxed sm:text-lg">
+            SIREN mendeteksi illegal fishing di perairan Indonesia, meneruskan kasusnya ke agency yang berwenang, dan menyusun buktinya.
+          </p>
+          <div className="mt-7 flex flex-wrap items-center gap-3">
+            <Button size="xl" className="px-7 max-sm:px-5" render={<Link href="/login" />}><LogIn aria-hidden="true" />Masuk</Button>
+            <Button size="xl" variant="ghost" className="max-sm:px-2.5" render={<a href="#deteksi" />}>
+              Lihat cara kerjanya
+              <ArrowDown aria-hidden="true" />
+            </Button>
+          </div>
+        </ReplayHero>
+
+        <Section id="deteksi" title="Lima aturan membaca pola gerak kapal" lead="AIS gap di atas hanya salah satunya. SIREN memeriksa posisi kapal terhadap lima pola, lalu membuat alert begitu satu terpenuhi.">
+          <RulePatterns />
+        </Section>
+
+        <Section
+          id="dispatch"
+          title="Tahan satu tombol, case terbuka di agency yang tepat"
+          lead="SIREN memilih agency dari jenis pelanggaran, bendera kapal, dan severity. Bila kewenangannya berbeda, case diserahkan beserta alasannya, dan setiap langkah tercatat di audit."
+        >
+          <DispatchDemo />
+        </Section>
+
+        <Section id="bukti" title="Berkas bukti tersusun dari kasus yang sama" lead="Lokasi, analisis, kronologi penanganan, dan dasar hukum keluar sebagai satu PDF dengan kolom tanda tangan.">
+          <div className="grid items-start gap-12 lg:grid-cols-[1.35fr_1fr] lg:gap-16">
             <div>
-              <p className="font-display text-lg font-semibold leading-none">SIREN</p>
-              <p className="font-data text-fathom text-[0.65rem] uppercase">Maritime Enforcement OS</p>
+              <div className="grid grid-cols-2 gap-3 sm:gap-5">
+                {EVIDENCE_PAGES.map(({ src, alt }) => (
+                  <Image key={src} src={src} alt={alt} width={910} height={1287} sizes="(min-width: 64rem) 30vw, 46vw" className="w-full rounded-md" />
+                ))}
+              </div>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-muted-foreground">Berkas contoh dari data demo.</p>
+                <Button variant="outline" render={<a href="/sample-evidence.pdf" target="_blank" rel="noreferrer" />}>
+                  <FileText aria-hidden="true" />
+                  Buka contoh PDF
+                </Button>
+              </div>
+            </div>
+
+            <div>
+              <h3 className="text-balance font-semibold text-2xl leading-snug">Asisten menjawab dengan pasal yang bisa dibuka</h3>
+              <p className="mt-2 text-base text-muted-foreground leading-relaxed">Operator bertanya dengan kalimat biasa. Jawabannya selalu membawa kutipan dan tautan ke sumbernya.</p>
+              <p className="mt-7 ml-auto w-fit max-w-[90%] rounded-2xl bg-secondary px-4 py-2.5 text-base">Apa sanksi mematikan AIS di perairan Indonesia?</p>
+              <p className="mt-5 text-base leading-relaxed">
+                Menurut {AIS_ARTICLE.lawRef}, nakhoda wajib mengaktifkan AIS secara terus-menerus. Mematikannya tanpa alasan yang sah dikenai sanksi sesuai peraturan perundang-undangan.
+              </p>
+              <details className="group mt-4 rounded-lg border">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-4 py-2 font-semibold outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+                  {AIS_ARTICLE.lawRef}
+                  <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
+                </summary>
+                <div className="space-y-3 px-4 pt-1 pb-4">
+                  <blockquote className="text-[0.9375rem] leading-relaxed">{AIS_ARTICLE.body}</blockquote>
+                  <a href={AIS_ARTICLE.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-sm font-semibold underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    Buka sumber
+                    <ExternalLink className="size-3.5" aria-hidden="true" />
+                  </a>
+                </div>
+              </details>
+              <p className="mt-3 text-muted-foreground">Contoh percakapan.</p>
             </div>
           </div>
-          <Link
-            href="/login"
-            className="bg-signal text-abyss hover:bg-signal-bright inline-flex h-10 items-center justify-center rounded-sm px-4 text-sm font-semibold transition-colors"
-          >
-            Masuk
-          </Link>
-        </header>
+        </Section>
 
-        <section className="grid flex-1 items-center gap-6 py-5 sm:gap-8 sm:py-8 lg:grid-cols-[minmax(0,1fr)_minmax(360px,440px)] lg:py-10">
-          <div className="max-w-4xl">
-            <p className="font-data text-territory mb-4 text-xs uppercase tracking-[0.18em]">
-              Illegal fishing response - multi-agency command
-            </p>
-            <h1 className="font-display max-w-4xl text-5xl font-semibold leading-[0.95] sm:text-6xl lg:text-7xl">
-              SIREN
-            </h1>
-            <p className="text-mist-t mt-4 max-w-2xl text-sm leading-6 sm:mt-5 sm:text-lg sm:leading-7">
-              Sistem intelijen spasial untuk deteksi illegal fishing, routing kewenangan, dan penyusunan bukti
-              hukum. Operator melihat laut sebagai command surface: peta, alert, case, AI legal assistant, dan
-              evidence PDF dalam satu alur kerja.
-            </p>
-            <div className="mt-5 flex flex-wrap gap-3 sm:mt-7">
-              <Link
-                href="/login"
-                className="bg-signal text-abyss hover:bg-signal-bright inline-flex h-11 items-center justify-center rounded-sm px-5 text-sm font-semibold transition-colors"
-              >
-                Masuk ke Dashboard
-              </Link>
+        <section aria-labelledby="judul-command" className="overflow-hidden border-t bg-card px-5 pt-20 md:px-10 lg:pt-28">
+          <div className="mx-auto max-w-330">
+            <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-6">
+              <div>
+                <h2 id="judul-command" className="max-w-[18ch] text-balance font-semibold text-4xl leading-[1.1] sm:text-5xl">Semuanya dari satu peta</h2>
+                <p className="mt-4 max-w-[52ch] text-base text-muted-foreground leading-relaxed sm:text-lg">Command menyatukan zona, kapal, alert, dan sumbu waktunya. Sumbu waktu yang Anda geser tadi juga ada di sini.</p>
+              </div>
+              <Button size="xl" className="px-7" render={<Link href="/login" />}><LogIn aria-hidden="true" />Masuk</Button>
             </div>
-          </div>
-
-          <div className="border-fog bg-abyss/72 shadow-signal/10 hidden max-w-[440px] justify-self-end overflow-hidden rounded-sm border shadow-2xl lg:block">
             <Image
-              src="/landing/hero-illustration.png"
-              alt="Ilustrasi peta maritim Indonesia SIREN"
-              width={1254}
-              height={1254}
-              sizes="(min-width: 1024px) 440px, 100vw"
-              className="aspect-square w-full object-cover"
-              priority
+              src="/landing/command.webp"
+              alt="Layar Command: peta Indonesia dengan zona dan kapal, kartu alert terpilih, dan daftar alert pada sumbu waktu."
+              width={2880}
+              height={1800}
+              sizes="(min-width: 87.5rem) 82.5rem, 100vw"
+              className="mt-12 w-full rounded-t-2xl border border-b-0 max-sm:h-88 max-sm:object-cover max-sm:object-left"
             />
           </div>
         </section>
+      </main>
 
-        <section id="kapabilitas" className="border-fog border-t pt-3 sm:pt-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <p className="font-data text-fathom text-xs uppercase">Kapabilitas P0/P1</p>
-            <div className="flex flex-wrap gap-1.5">
-              {AGENCIES.map((agency) => (
-                <span
-                  key={agency}
-                  className="border-territory/35 bg-territory/10 text-territory rounded-sm border px-2 py-1 font-data text-[0.65rem] uppercase"
-                >
-                  {agency}
-                </span>
-              ))}
-            </div>
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-            {FEATURES.map((feature) => {
-              const Icon = feature.icon
-              return (
-                <article key={feature.title} className="border-fog bg-trench/80 rounded-sm border p-2.5 sm:p-3">
-                  <div className="flex items-center gap-2 sm:mb-3">
-                    <Icon className="text-signal-bright size-4" />
-                    <h2 className="text-foam text-sm font-semibold">{feature.title}</h2>
-                  </div>
-                  <p className="text-mist-t hidden text-xs leading-5 sm:block">{feature.body}</p>
-                </article>
-              )
-            })}
-          </div>
-        </section>
+      <footer className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-t px-5 py-6 text-muted-foreground md:px-10">
+        <p>SIREN, Spatial Intelligence for Illegal Fishing Response</p>
+        <p>Tampilan Command memakai data contoh. Garis pantai: Natural Earth.</p>
+      </footer>
+    </>
+  )
+}
+
+function Section({ id, title, lead, children }: { id: string; title: string; lead: string; children: ReactNode }) {
+  return (
+    <section id={id} aria-labelledby={`judul-${id}`} className="scroll-mt-14 px-5 py-20 md:px-10 lg:py-28">
+      <div className="mx-auto max-w-330">
+        <h2 id={`judul-${id}`} className="max-w-[24ch] text-balance font-semibold text-4xl leading-[1.1] sm:text-5xl">{title}</h2>
+        <p className="mt-4 mb-12 max-w-[60ch] text-base text-muted-foreground leading-relaxed sm:text-lg">{lead}</p>
+        {children}
       </div>
-    </main>
+    </section>
   )
 }
